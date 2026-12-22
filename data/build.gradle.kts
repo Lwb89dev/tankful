@@ -13,7 +13,7 @@ android {
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "APP_VERSION", "\"0.1.0\"")
+        buildConfigField("String", "APP_VERSION", "\"0.2.0\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

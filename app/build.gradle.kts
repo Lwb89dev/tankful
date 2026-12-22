@@ -17,18 +17,23 @@ android {
         applicationId = "com.tankful.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    val signingFile = System.getenv("TANKFUL_SIGNING_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    // Release signing material lives outside the repository, in ../keystores/tankful next to it.
+    // TANKFUL_SIGNING_FILE overrides the default properties file.
+    val keystoreDir = rootProject.projectDir.resolve("../keystores/tankful").canonicalFile
+    val signingFile = (System.getenv("TANKFUL_SIGNING_FILE")?.let { file(it) }
+        ?: keystoreDir.resolve("signing.properties")).takeIf { it.isFile }
     val signingProperties = signingFile?.let { store ->
         Properties().apply { store.inputStream().use { load(it) } }
     }
     signingConfigs {
         if (signingProperties != null) {
             create("release") {
-                storeFile = file(signingProperties.getProperty("storeFile"))
+                storeFile = signingProperties.getProperty("storeFile")?.let { file(it) }
+                    ?: keystoreDir.resolve("tankful.release.jks")
                 storePassword = signingProperties.getProperty("storePassword")
                 keyAlias = signingProperties.getProperty("keyAlias")
                 keyPassword = signingProperties.getProperty("keyPassword")

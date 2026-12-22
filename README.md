@@ -48,7 +48,7 @@ Settings opens the Lightning address `lwb89@blink.sv`, the same address Roadstr 
 
 ## Release signing
 
-A signed release reads `TANKFUL_SIGNING_FILE`, a properties file that stays outside this repository. It names `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`. Without that file the release APK is unsigned. The keystore is not in git.
+A signed release reads a properties file that stays outside this repository. By default that is `../keystores/tankful/signing.properties`, next to the keystore `../keystores/tankful/tankful.release.jks`. `TANKFUL_SIGNING_FILE` points the build at another file. The file names `storePassword`, `keyAlias`, and `keyPassword`. `storeFile` is optional and defaults to the keystore above. Without the file the release APK is unsigned. The keystore is not in git.
 
 ## Official catalogue
 
