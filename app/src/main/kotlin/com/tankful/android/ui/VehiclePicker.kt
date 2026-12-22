@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tankful.android.R
@@ -96,7 +97,9 @@ private fun CatalogueStep(
         Text(stringResource(R.string.catalogue_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.catalogue_coverage), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (stage == "make") {
-            NameList(stringResource(R.string.catalogue_filter_make), filter, { filter = it }, makes, loading) { name ->
+            NameList(stringResource(R.string.catalogue_filter_make), filter, { filter = it }, makes, loading, onManual = {
+                stage = "manual"
+            }) { name ->
                 makeLabel = name.label
                 makeSpellings = name.spellings.joinToString("\n")
                 filter = ""
@@ -109,12 +112,21 @@ private fun CatalogueStep(
                 stage = "make"
                 filter = ""
             }
-            NameList(stringResource(R.string.catalogue_filter_model), filter, { filter = it }, models, loading) { name ->
+            NameList(stringResource(R.string.catalogue_filter_model), filter, { filter = it }, models, loading, onManual = {
+                stage = "manual"
+            }) { name ->
                 modelLabel = name.label
                 modelSpellings = name.spellings.joinToString("\n")
                 filter = ""
                 stage = "detail"
             }
+        }
+        if (stage == "manual") {
+            ManualVehicleStep(
+                initialMake = makeLabel,
+                onBack = { stage = if (makeLabel.isNotEmpty()) "model" else "make" },
+                onSaveManual = onSaveManual,
+            )
         }
         if (stage == "detail") {
             DetailStep(
@@ -149,14 +161,57 @@ private fun ColumnScope.NameList(
     onFilter: (String) -> Unit,
     names: List<CatalogueName>,
     loading: Boolean,
+    onManual: () -> Unit,
     onPick: (CatalogueName) -> Unit,
 ) {
     val shown = filterNames(names, filter)
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Field(hint, filter, onValue = onFilter)
+        SecondaryButton(stringResource(R.string.catalogue_manual_entry), onClick = onManual)
         if (names.isEmpty() && loading) Text(stringResource(R.string.catalogue_searching))
         if (names.isEmpty() && !loading) Text(stringResource(R.string.catalogue_empty))
         NameRows(shown, onPick)
+    }
+}
+
+@Composable
+private fun ColumnScope.ManualVehicleStep(
+    initialMake: String,
+    onBack: () -> Unit,
+    onSaveManual: (String, String, String, QuickFuelChoice, QuickFuelChoice?, String, String) -> Unit,
+) {
+    var make by rememberSaveable { mutableStateOf(initialMake) }
+    var carModel by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf("") }
+    var choiceName by rememberSaveable { mutableStateOf("") }
+    var alsoName by rememberSaveable { mutableStateOf("") }
+    var nickname by rememberSaveable { mutableStateOf("") }
+    var plate by rememberSaveable { mutableStateOf("") }
+    var notice by rememberSaveable { mutableStateOf("") }
+    val choice = choiceName.toChoice()
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PickedLabel(stringResource(R.string.catalogue_manual_entry), onBack)
+        Field(stringResource(R.string.make), make) { make = it }
+        Field(stringResource(R.string.model), carModel) { carModel = it }
+        Field(stringResource(R.string.model_year), year, keyboard = KeyboardType.Number) { year = it }
+        Text(stringResource(R.string.fuel), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+        FuelPicker(choiceName, vehicleFuels) { picked ->
+            choiceName = picked
+            notice = ""
+            if (picked != QuickFuelChoice.PETROL.name) alsoName = ""
+        }
+        if (choice == QuickFuelChoice.PETROL) AlsoFuel(alsoName) { alsoName = it }
+        Field(stringResource(R.string.nickname), nickname) { if (it.length <= 40) nickname = it }
+        Field(stringResource(R.string.plate), plate) { plate = it }
+        TankButton(stringResource(R.string.save)) {
+            if (choice == null) {
+                notice = "fuel"
+                return@TankButton
+            }
+            notice = ""
+            onSaveManual(make, carModel, year, choice, alsoName.toChoice(), plate, nickname)
+        }
+        SaveNotice(notice)
     }
 }
 
@@ -257,7 +312,7 @@ private fun DetailBody(
     val unlisted = scope.manual || facets.isEmpty()
     if (unlisted) {
         Text(stringResource(R.string.catalogue_no_official), style = MaterialTheme.typography.bodyMedium)
-        Field(stringResource(R.string.model_year), year, onValue = onYear)
+        Field(stringResource(R.string.model_year), year, keyboard = KeyboardType.Number, onValue = onYear)
         return
     }
     if (loading) Text(stringResource(R.string.catalogue_searching))

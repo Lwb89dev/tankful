@@ -128,33 +128,75 @@ class GateViewModel @Inject constructor(garage: GarageLog) : ViewModel() {
 }
 
 @HiltViewModel
-class DashboardViewModel @Inject constructor(garage: GarageLog, catalog: CatalogStore) : ViewModel() {
-    val ui = combine(garage.observe(), catalog.specifications()) { book, specs ->
-        projectDashboard(book, specs, Instant.now(), java.time.ZoneId.systemDefault())
+class DashboardViewModel @Inject constructor(
+    private val garage: GarageLog,
+    catalog: CatalogStore,
+    device: DeviceSettings,
+) : ViewModel() {
+    val ui = combine(garage.observe(), catalog.specifications(), device.measure) { book, specs, measure ->
+        projectDashboard(book, specs, Instant.now(), ZoneId.systemDefault(), measure == MEASURE_IMPERIAL)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), blankDashboard())
-}
 
-@HiltViewModel
-class TimelineViewModel @Inject constructor(private val garage: GarageLog) : ViewModel() {
-    val rows = garage.observe().map { book -> timelineRows(book) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
-    private val hits = MutableStateFlow<List<String>>(emptyList())
-    val searchHits = hits.asStateFlow()
-
-    fun search(raw: String) {
-        viewModelScope.launch {
-            val found = garage.search(raw)
-            hits.value = found.map { "${it.first} ${it.second}" }
-        }
+    fun selectVehicle(id: String) {
+        viewModelScope.launch { garage.selectVehicle(id) }
     }
 }
 
-data class TimelineLine(
-    val refuelId: String?,
-    val whenMillis: Long,
-    val fuel: String?,
-    val detail: String,
-)
+@HiltViewModel
+class TimelineViewModel @Inject constructor(
+    private val garage: GarageLog,
+    catalog: CatalogStore,
+    device: DeviceSettings,
+) : ViewModel() {
+    private val queryState = MutableStateFlow("")
+    val query = queryState.asStateFlow()
+    private val filterState = MutableStateFlow<TimelineEntryKind?>(null)
+    val filter = filterState.asStateFlow()
+    private val ftsState = MutableStateFlow<Set<String>?>(null)
+
+    private val allRows = combine(
+        garage.observe(),
+        catalog.categories(),
+        catalog.serviceTypes(),
+        device.measure,
+    ) { book, categories, services, measure ->
+        val catMap = categories.associate { it.id to it.displayName }
+        val srvMap = services.associate { it.id to it.displayName }
+        projectTimeline(book, catMap, srvMap, measure == MEASURE_IMPERIAL, ZoneId.systemDefault())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
+
+    val rows = combine(allRows, queryState, filterState, ftsState) { list, q, kind, ftsIds ->
+        val needle = q.trim().lowercase(Locale.getDefault())
+        list.filter { line ->
+            val kindOk = kind == null || line.kind == kind
+            if (!kindOk) return@filter false
+            if (needle.isEmpty()) return@filter true
+            needle in line.searchBlob || (ftsIds != null && line.id in ftsIds)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
+
+    val totalCount = allRows.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), 0)
+
+    fun setFilter(next: TimelineEntryKind?) {
+        filterState.value = if (filterState.value == next) null else next
+    }
+
+    fun search(raw: String) {
+        queryState.value = raw
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) {
+            ftsState.value = null
+            return
+        }
+        viewModelScope.launch {
+            val found = garage.search(trimmed)
+            if (queryState.value.trim() == trimmed) {
+                ftsState.value = found.map { it.second }.toSet()
+            }
+        }
+    }
+}
 
 @HiltViewModel
 class InsightsViewModel @Inject constructor(
@@ -162,11 +204,11 @@ class InsightsViewModel @Inject constructor(
     catalog: CatalogStore,
     device: DeviceSettings,
 ) : ViewModel() {
-    private val range = MutableStateFlow(InsightRange.CURRENT_MONTH)
+    private val range = MutableStateFlow(InsightRange.ALL_TIME)
     val selected = range.asStateFlow()
     val ui = combine(garage.observe(), catalog.specifications(), range, device.measure) { book, specs, chosen, measure ->
         val imperial = measure == MEASURE_IMPERIAL
-        projectInsights(book, specs, chosen, Instant.now(), java.time.ZoneId.systemDefault(), imperial)
+        projectInsights(book, specs, chosen, Instant.now(), ZoneId.systemDefault(), imperial)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), blankInsights())
 
     fun choose(next: InsightRange) {
@@ -175,10 +217,23 @@ class InsightsViewModel @Inject constructor(
 }
 
 @HiltViewModel
-class GarageListViewModel @Inject constructor(garage: GarageLog, device: DeviceSettings) : ViewModel() {
+class GarageListViewModel @Inject constructor(
+    private val garage: GarageLog,
+    device: DeviceSettings,
+) : ViewModel() {
     val lines = combine(garage.observe(), device.measure) { book, measure ->
         projectGarage(book, measure == MEASURE_IMPERIAL)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
+
+    fun selectVehicle(id: String) {
+        viewModelScope.launch { garage.selectVehicle(id) }
+    }
+
+    fun deleteVehicle(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            garage.edit { book -> book.deleteVehicle(id) }
+        }
+    }
 }
 
 @HiltViewModel
@@ -203,12 +258,14 @@ class EditorViewModel @Inject constructor(
     private val searchGeneration = AtomicInteger()
     val categories = catalog.categories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
     val serviceTypes = catalog.serviceTypes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), emptyList())
-    private val fuelState = MutableStateFlow<List<FuelKind>?>(null)
-    val refuelFuels = fuelState.asStateFlow()
+    val refuelFuels = garage.observe()
+        .map<com.tankful.android.ledger.Logbook, List<FuelKind>?> { book -> liquidFuelsOf(book) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), null)
     private val currencyState = MutableStateFlow(currencyForLocale(Locale.getDefault()))
     val currencyCode = currencyState.asStateFlow()
-    private val lastOdometerState = MutableStateFlow("—")
-    val lastOdometer = lastOdometerState.asStateFlow()
+    val lastOdometer = combine(garage.observe(), device.measure) { book, measure ->
+        latestOdometerText(book, measure == MEASURE_IMPERIAL)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP), "—")
     val imperial = device.measure.map { it == MEASURE_IMPERIAL }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP),
@@ -218,13 +275,155 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val book = garage.read()
-            fuelState.value = liquidFuelsOf(book)
             currencyState.value = catalog.settings().defaultCurrency
-            device.measure.collect { measure ->
-                val current = garage.read()
-                lastOdometerState.value = latestOdometerText(current, measure == MEASURE_IMPERIAL)
+        }
+    }
+
+    suspend fun readVehicle(id: String): VehicleEdit? = withContext(Dispatchers.IO) {
+        val book = garage.read()
+        val row = book.vehicles[id]?.takeIf { it.deletedAt == null } ?: return@withContext null
+        val currency = row.purchaseCurrency ?: catalog.settings().defaultCurrency
+        val priceText = row.purchasePriceMinor?.let { minor ->
+            BigDecimal.valueOf(minor).movePointLeft(currencyMinorScale(currency)).toPlainString()
+        }.orEmpty()
+        val activeSpec = catalog.specifications().first()
+            .firstOrNull { it.vehicleId == id && it.fuelKind == row.primaryFuel && it.isActive && it.deletedAt == null }
+        val officialText = activeSpec?.combinedUnscaled?.let { unscaled ->
+            val scale = activeSpec.combinedScale ?: 1
+            BigDecimal.valueOf(unscaled).movePointLeft(scale).toPlainString()
+        }.orEmpty()
+        VehicleEdit(
+            id = row.id,
+            make = row.manufacturer,
+            model = row.model,
+            year = row.modelYear,
+            primaryFuel = row.primaryFuel,
+            secondaryFuel = row.secondaryFuel,
+            powertrain = row.powertrain,
+            nickname = row.nickname.orEmpty(),
+            plate = row.plate.orEmpty(),
+            economyPreference = row.economyPreference,
+            purchasePrice = priceText,
+            purchaseCurrency = currency,
+            officialCombined = officialText,
+        )
+    }
+
+    fun updateVehicleDetails(
+        id: String,
+        nickname: String,
+        plate: String,
+        economyPreference: String,
+        purchasePriceRaw: String,
+        officialCombinedRaw: String,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (plate.trim().length > 16) {
+                outcome.value = FormResult.Rejected(listOf(RejectReason.PLATE_TOO_LONG))
+                return@launch
             }
+            val currency = catalog.settings().defaultCurrency
+            val priceTrimmed = purchasePriceRaw.trim()
+            val priceMinor = if (priceTrimmed.isEmpty()) {
+                null
+            } else {
+                parseMinor(priceTrimmed, currency) ?: run {
+                    outcome.value = FormResult.Rejected(listOf(RejectReason.BAD_NUMBER))
+                    return@launch
+                }
+            }
+            val officialTrimmed = officialCombinedRaw.trim()
+            val officialUnscaled = if (officialTrimmed.isEmpty()) {
+                null
+            } else {
+                val parsed = parseDecimal(officialTrimmed, 1, Locale.getDefault()) ?: run {
+                    outcome.value = FormResult.Rejected(listOf(RejectReason.BAD_NUMBER))
+                    return@launch
+                }
+                parsed.movePointRight(1).setScale(0, TankfulRounding.mode).longValueExact()
+            }
+            var primaryFuel = FuelKind.PETROL.name
+            garage.edit { book ->
+                val prior = book.vehicles[id] ?: return@edit
+                primaryFuel = prior.primaryFuel
+                book.vehicles[id] = prior.copy(
+                    nickname = cleanNickname(nickname),
+                    plate = plate.trim().ifBlank { null },
+                    economyPreference = economyPreference,
+                    purchasePriceMinor = priceMinor,
+                    purchaseCurrency = if (priceMinor != null) (prior.purchaseCurrency ?: currency) else null,
+                    revision = prior.revision + 1L,
+                )
+            }
+            if (officialUnscaled != null) {
+                val unit = if (primaryFuel == FuelKind.CNG.name) "KG_PER_100KM" else "L_PER_100KM"
+                catalog.saveSpecification(specRow(id, primaryFuel, officialUnscaled, unit))
+            }
+            outcome.value = FormResult.Saved
+        }
+    }
+
+    fun deleteVehicle(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            garage.edit { book -> book.deleteVehicle(id) }
+            outcome.value = FormResult.Saved
+        }
+    }
+
+    fun deleteRefuel(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = garage.edit { book -> book.deleteRefuel(id) }
+            outcome.value = toForm(saved)
+        }
+    }
+
+    suspend fun readExpense(id: String): ExpenseEdit? = withContext(Dispatchers.IO) {
+        val book = garage.read()
+        val row = book.expenses[id]?.takeIf { it.deletedAt == null } ?: return@withContext null
+        val total = BigDecimal.valueOf(row.total.minorUnits)
+            .movePointLeft(currencyMinorScale(row.total.currency))
+            .toPlainString()
+        ExpenseEdit(
+            categoryId = row.categoryId,
+            total = total,
+            note = row.note.orEmpty(),
+            dateIso = Instant.ofEpochMilli(row.timestampEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+            clockEpochMs = row.timestampEpochMs,
+            currencyCode = row.total.currency,
+        )
+    }
+
+    fun deleteExpense(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = garage.edit { book -> book.deleteStandaloneExpense(id) }
+            outcome.value = toForm(saved)
+        }
+    }
+
+    suspend fun readMaintenance(id: String): MaintenanceEdit? = withContext(Dispatchers.IO) {
+        val book = garage.read()
+        val row = book.maintenance[id]?.takeIf { it.deletedAt == null } ?: return@withContext null
+        val scale = currencyMinorScale(row.total.currency)
+        fun moneyText(m: Money?): String = m?.let {
+            BigDecimal.valueOf(it.minorUnits).movePointLeft(scale).toPlainString()
+        }.orEmpty()
+        MaintenanceEdit(
+            total = moneyText(row.total),
+            labour = moneyText(row.labour),
+            parts = moneyText(row.parts),
+            provider = row.providerId.orEmpty(),
+            note = row.note.orEmpty(),
+            serviceTypeId = row.serviceTypeId,
+            dateIso = Instant.ofEpochMilli(row.timestampEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+            clockEpochMs = row.timestampEpochMs,
+            currencyCode = row.total.currency,
+        )
+    }
+
+    fun deleteMaintenance(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = garage.edit { book -> book.deleteMaintenance(id) }
+            outcome.value = toForm(saved)
         }
     }
 
@@ -235,9 +434,13 @@ class EditorViewModel @Inject constructor(
         val imperial = device.measure.first() == MEASURE_IMPERIAL
         val reading = row.odometerReadingId?.let { book.readings[it] }?.takeIf { it.deletedAt == null }
         val instant = Instant.ofEpochMilli(row.timestampEpochMs)
+        val total = BigDecimal.valueOf(row.total.minorUnits)
+            .movePointLeft(currencyMinorScale(row.total.currency))
+            .toPlainString()
         RefuelEdit(
             quantity = quantityEntryText(row.quantity.amount, row.fuelKind, imperial),
             price = priceEntryText(row.total.minorUnits, row.quantity.amount, row.fuelKind, row.total.currency, imperial),
+            total = total,
             odometer = reading?.let { odometerEntryText(it.metres, imperial) }.orEmpty(),
             station = row.stationName.orEmpty(),
             note = row.note.orEmpty(),
@@ -377,7 +580,7 @@ class EditorViewModel @Inject constructor(
         return fresh.copy(
             id = prior.id,
             createdAt = prior.createdAt,
-            revision = prior.revision,
+            revision = prior.revision + 1L,
             vin = prior.vin,
             purchasePriceMinor = prior.purchasePriceMinor,
             purchaseCurrency = prior.purchaseCurrency,
@@ -548,14 +751,24 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    fun saveExpense(id: String, categoryId: String, totalRaw: String, note: String) {
+    fun saveExpense(
+        id: String,
+        categoryId: String,
+        totalRaw: String,
+        note: String,
+        dateIso: String = java.time.LocalDate.now().toString(),
+        clockEpochMs: Long = 0L,
+        savedCurrency: String = "",
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val vehicleId = device.peekSelected() ?: return@launch rejected(RejectReason.MISSING_VEHICLE)
-            val currency = currency()
+            val currency = savedCurrency.ifBlank { currency() }
             val minor = parseMinor(totalRaw, currency) ?: return@launch rejected(RejectReason.BAD_NUMBER)
+            val clock = if (clockEpochMs == 0L) Instant.now() else Instant.ofEpochMilli(clockEpochMs)
+            val whenAt = instantOnDate(dateIso, clock, ZoneId.systemDefault())?.toEpochMilli() ?: System.currentTimeMillis()
             val saved = garage.edit { book ->
                 book.saveStandaloneExpense(
-                    ExpenseRow(id, vehicleId, categoryId, System.currentTimeMillis(), Money.of(currency, minor), note.ifBlank { null }, ExpenseOrigin.STANDALONE, null),
+                    ExpenseRow(id, vehicleId, categoryId, whenAt, Money.of(currency, minor), note.ifBlank { null }, ExpenseOrigin.STANDALONE, null),
                 )
             }
             outcome.value = toForm(saved)
@@ -565,12 +778,14 @@ class EditorViewModel @Inject constructor(
     fun saveMaintenance(input: MaintenanceInput) {
         viewModelScope.launch(Dispatchers.IO) {
             val vehicleId = device.peekSelected() ?: return@launch rejected(RejectReason.MISSING_VEHICLE)
-            val currency = currency()
+            val currency = input.currencyCode.ifBlank { currency() }
             val total = parseMinor(input.totalRaw, currency) ?: return@launch rejected(RejectReason.BAD_NUMBER)
             val labour = input.labourRaw.trim().takeIf { it.isNotEmpty() }?.let { parseMinor(it, currency) }
             val parts = input.partsRaw.trim().takeIf { it.isNotEmpty() }?.let { parseMinor(it, currency) }
             if (labour == null && input.labourRaw.isNotBlank()) return@launch rejected(RejectReason.BAD_NUMBER)
             if (parts == null && input.partsRaw.isNotBlank()) return@launch rejected(RejectReason.BAD_NUMBER)
+            val clock = if (input.clockEpochMs == 0L) Instant.now() else Instant.ofEpochMilli(input.clockEpochMs)
+            val whenAt = instantOnDate(input.dateIso, clock, ZoneId.systemDefault())?.toEpochMilli() ?: System.currentTimeMillis()
             val saved = garage.edit { book ->
                 val providerId = input.provider.trim().ifBlank { null }
                 book.saveMaintenance(
@@ -584,7 +799,7 @@ class EditorViewModel @Inject constructor(
                         expenseId = "expense-${input.id}",
                         odometerReadingId = null,
                         note = input.note.ifBlank { null },
-                        timestampEpochMs = System.currentTimeMillis(),
+                        timestampEpochMs = whenAt,
                         serviceTypeId = input.serviceTypeId,
                         providerId = providerId,
                         categoryId = input.categoryId,
@@ -625,6 +840,7 @@ data class RefuelInput(
 data class RefuelEdit(
     val quantity: String,
     val price: String,
+    val total: String,
     val odometer: String,
     val station: String,
     val note: String,
@@ -632,6 +848,43 @@ data class RefuelEdit(
     val dateIso: String,
     val fuel: FuelKind,
     val readingId: String,
+    val clockEpochMs: Long,
+    val currencyCode: String,
+)
+
+data class VehicleEdit(
+    val id: String,
+    val make: String,
+    val model: String,
+    val year: Int,
+    val primaryFuel: String,
+    val secondaryFuel: String?,
+    val powertrain: String,
+    val nickname: String,
+    val plate: String,
+    val economyPreference: String,
+    val purchasePrice: String,
+    val purchaseCurrency: String,
+    val officialCombined: String,
+)
+
+data class ExpenseEdit(
+    val categoryId: String,
+    val total: String,
+    val note: String,
+    val dateIso: String,
+    val clockEpochMs: Long,
+    val currencyCode: String,
+)
+
+data class MaintenanceEdit(
+    val total: String,
+    val labour: String,
+    val parts: String,
+    val provider: String,
+    val note: String,
+    val serviceTypeId: String,
+    val dateIso: String,
     val clockEpochMs: Long,
     val currencyCode: String,
 )
@@ -646,6 +899,9 @@ data class MaintenanceInput(
     val categoryId: String,
     val provider: String,
     val acknowledgements: Set<ConfirmReason>,
+    val dateIso: String = java.time.LocalDate.now().toString(),
+    val clockEpochMs: Long = 0L,
+    val currencyCode: String = "",
 )
 
 @HiltViewModel
@@ -697,6 +953,10 @@ class SettingsViewModel @Inject constructor(
             file.writeBytes(bytes)
             exported.value = file
         }
+    }
+
+    fun consumeExport() {
+        exported.value = null
     }
 }
 
@@ -994,10 +1254,15 @@ class SyncSettingsViewModel @Inject constructor(
 class ImportViewModel @Inject constructor(private val backup: BackupStore) : ViewModel() {
     private val previewState = MutableStateFlow<ImportPreview?>(null)
     val preview = previewState.asStateFlow()
+    private val choicesState = MutableStateFlow<Map<String, ImportChoice>>(emptyMap())
+    val selectedChoices = choicesState.asStateFlow()
+    private val appliedState = MutableStateFlow(false)
+    val applied = appliedState.asStateFlow()
     private var json: String = ""
-    private val choices = linkedMapOf<String, ImportChoice>()
 
     fun loadDocument(bytes: ByteArray?) {
+        appliedState.value = false
+        choicesState.value = emptyMap()
         val text = bytes?.let { importDocument(it) }
         if (text == null) {
             json = ""
@@ -1011,12 +1276,14 @@ class ImportViewModel @Inject constructor(private val backup: BackupStore) : Vie
     }
 
     fun choose(id: String, choice: ImportChoice) {
-        choices[id] = choice
+        choicesState.value = choicesState.value + (id to choice)
     }
 
     fun apply() {
         viewModelScope.launch {
-            previewState.value = withContext(Dispatchers.IO) { backup.apply(json, choices.toMap()) }
+            val result = withContext(Dispatchers.IO) { backup.apply(json, choicesState.value) }
+            previewState.value = result
+            appliedState.value = result.refused == null
         }
     }
 }
@@ -1105,46 +1372,27 @@ class RemindersViewModel @Inject constructor(
     }
 
     fun renewed(current: ReminderEntity, nextDue: String) {
+        val cleaned = nextDue.trim().ifBlank { return }
         viewModelScope.launch(Dispatchers.IO) {
-            catalog.saveReminder(current.copy(dueDate = nextDue, revision = current.revision + 1))
+            catalog.saveReminder(current.copy(dueDate = cleaned, revision = current.revision + 1))
+        }
+    }
+
+    fun toggle(current: ReminderEntity, enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            catalog.toggleReminder(current, enabled)
+        }
+    }
+
+    fun delete(current: ReminderEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            catalog.deleteReminder(current)
         }
     }
 
     fun selectedVehicle(onId: (String?) -> Unit) {
         viewModelScope.launch { onId(device.peekSelected()) }
     }
-}
-
-private fun timelineRows(book: com.tankful.android.ledger.Logbook): List<TimelineLine> {
-    val vehicleId = book.selectedVehicleId
-    val lines = mutableListOf<Pair<Long, TimelineLine>>()
-    for (refuel in book.refuels.values) {
-        if (refuel.deletedAt != null) continue
-        if (vehicleId != null && refuel.vehicleId != vehicleId) continue
-        val station = refuel.stationName?.let { " · $it" }.orEmpty()
-        val money = formatMinor(refuel.total.currency, refuel.total.minorUnits)
-        lines += refuel.timestampEpochMs to TimelineLine(refuel.id, refuel.timestampEpochMs, refuel.fuelKind.name, "$money$station")
-    }
-    for (reading in book.readings.values) {
-        val manual = reading.source == com.tankful.android.model.OdometerSource.MANUAL && reading.deletedAt == null
-        if (!manual) continue
-        if (vehicleId != null && reading.vehicleId != vehicleId) continue
-        val at = reading.timestamp.toEpochMilli()
-        lines += at to TimelineLine(null, at, null, "Odometer")
-    }
-    for (expense in book.expenses.values) {
-        val standalone = expense.origin == com.tankful.android.model.ExpenseOrigin.STANDALONE && expense.deletedAt == null
-        if (!standalone) continue
-        if (vehicleId != null && expense.vehicleId != vehicleId) continue
-        val money = formatMinor(expense.total.currency, expense.total.minorUnits)
-        lines += expense.timestampEpochMs to TimelineLine(null, expense.timestampEpochMs, null, "Expense · $money")
-    }
-    for (record in book.maintenance.values) {
-        if (record.deletedAt != null) continue
-        if (vehicleId != null && record.vehicleId != vehicleId) continue
-        lines += record.timestampEpochMs to TimelineLine(null, record.timestampEpochMs, null, "Maintenance")
-    }
-    return lines.sortedByDescending { it.first }.map { it.second }
 }
 
 private fun <T> toForm(outcome: SaveOutcome<T>): FormResult {
@@ -1203,8 +1451,40 @@ private fun unusableQuantity(raw: String, fuel: FuelKind, imperial: Boolean): Bo
 private fun buildRefuel(input: RefuelInput, fallbackCurrency: String, vehicleId: String, imperial: Boolean): RefuelDraft? {
     val locale = Locale.getDefault()
     val currency = input.currencyCode.ifBlank { fallbackCurrency }
-    val stored = storedFill(input.quantityRaw, input.priceRaw, input.fuel, currency, imperial, locale) ?: return null
     val metres = odometerMetres(input.odometerRaw, imperial, locale) ?: return null
+    val smallest = smallestQuantity(input.quantityRaw, input.fuel, imperial, locale) ?: return null
+    if (smallest <= 0L) return null
+    val unit = if (input.fuel == FuelKind.CNG) {
+        com.tankful.android.quantity.QuantityUnit.GRAM
+    } else {
+        com.tankful.android.quantity.QuantityUnit.MILLILITRE
+    }
+    val hasPrice = input.priceRaw.isNotBlank()
+    val hasTotal = input.totalRaw.isNotBlank()
+    if (!hasPrice && !hasTotal) return null
+    val priceUnscaled: Long?
+    val totalMinor: Long?
+    if (hasPrice && !hasTotal) {
+        val stored = storedFill(input.quantityRaw, input.priceRaw, input.fuel, currency, imperial, locale) ?: return null
+        priceUnscaled = stored.priceUnscaled
+        totalMinor = stored.totalMinor
+    } else if (!hasPrice && hasTotal) {
+        priceUnscaled = null
+        totalMinor = parseMinor(input.totalRaw, currency) ?: return null
+    } else {
+        val exactMetricPrice = if (!imperial || input.fuel == FuelKind.CNG) {
+            parseDecimal(input.priceRaw, 3, locale)
+                ?.movePointRight(3)
+                ?.setScale(0, TankfulRounding.mode)
+                ?.longValueExact()
+        } else {
+            null
+        }
+        priceUnscaled = exactMetricPrice
+            ?: storedFill(input.quantityRaw, input.priceRaw, input.fuel, currency, imperial, locale)?.priceUnscaled
+            ?: return null
+        totalMinor = parseMinor(input.totalRaw, currency) ?: return null
+    }
     val clock = if (input.clockEpochMs == 0L) Instant.now() else Instant.ofEpochMilli(input.clockEpochMs)
     val whenAt = instantOnDate(input.dateIso, clock, ZoneId.systemDefault()) ?: return null
     val readingId = input.readingId.ifBlank { "${input.id}-odo" }
@@ -1212,11 +1492,11 @@ private fun buildRefuel(input: RefuelInput, fallbackCurrency: String, vehicleId:
         id = input.id,
         vehicleId = vehicleId,
         timestamp = whenAt,
-        quantity = Quantity.of(stored.unit, stored.smallest),
+        quantity = Quantity.of(unit, smallest),
         fuelKind = input.fuel,
         currency = currency,
-        unitPriceUnscaled = stored.priceUnscaled,
-        totalMinor = stored.totalMinor,
+        unitPriceUnscaled = priceUnscaled,
+        totalMinor = totalMinor,
         fullTank = input.fullTank,
         stationName = input.station.ifBlank { null },
         note = input.note.ifBlank { null },
@@ -1282,12 +1562,17 @@ private sealed interface CataloguePrep {
     data class Stop(val result: FormResult) : CataloguePrep
 }
 
-private fun specRow(vehicleId: String, fuel: String, unscaled: Long): SpecificationEntity {
+private fun specRow(
+    vehicleId: String,
+    fuel: String,
+    unscaled: Long,
+    combinedUnit: String = "L_PER_100KM",
+): SpecificationEntity {
     return SpecificationEntity(
         id = UUID.randomUUID().toString(),
         vehicleId = vehicleId,
         fuelKind = fuel,
-        combinedUnit = "L_PER_100KM",
+        combinedUnit = combinedUnit,
         combinedScale = 1,
         combinedUnscaled = unscaled,
         cityUnit = null,

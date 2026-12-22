@@ -221,7 +221,44 @@ class Logbook {
 
     fun deleteVehicle(id: String) {
         val current = vehicles[id] ?: return
-        vehicles[id] = current.copy(deletedAt = current.createdAt.toEpochMilli())
+        val at = System.currentTimeMillis()
+        vehicles[id] = current.copy(deletedAt = at, revision = current.revision + 1L)
+        val removedRefuels = hashSetOf<String>()
+        for ((refuelId, refuel) in refuels) {
+            if (refuel.vehicleId == id && refuel.deletedAt == null) {
+                refuels[refuelId] = refuel.copy(deletedAt = at, revision = refuel.revision + 1L)
+                removedRefuels += refuelId
+            }
+        }
+        for ((expenseId, expense) in expenses) {
+            if (expense.vehicleId == id && expense.deletedAt == null) {
+                expenses[expenseId] = expense.copy(deletedAt = at, revision = expense.revision + 1L)
+            }
+        }
+        for ((readingId, reading) in readings) {
+            if (reading.vehicleId == id && reading.deletedAt == null) {
+                readings[readingId] = reading.copy(deletedAt = at, revision = reading.revision + 1L)
+            }
+        }
+        val removedMaintenance = hashSetOf<String>()
+        for ((maintId, record) in maintenance) {
+            if (record.vehicleId == id && record.deletedAt == null) {
+                maintenance[maintId] = record.copy(deletedAt = at, revision = record.revision + 1L)
+                removedMaintenance += maintId
+            }
+        }
+        for ((itemId, item) in maintenanceItems) {
+            if (item.maintenanceId in removedMaintenance && item.deletedAt == null) {
+                maintenanceItems[itemId] = item.copy(deletedAt = at, revision = item.revision + 1L)
+            }
+        }
+        for ((judgementId, judgement) in judgements) {
+            if (judgement.deletedAt == null &&
+                (judgement.openingRefuelId in removedRefuels || judgement.closingRefuelId in removedRefuels)
+            ) {
+                judgements[judgementId] = judgement.copy(deletedAt = at, revision = judgement.revision + 1L)
+            }
+        }
         if (selectedVehicleId == id) {
             selectedVehicleId = replacementVehicleId(vehicles.values, id, id)
         }
@@ -312,8 +349,17 @@ class Logbook {
             return SaveOutcome.Rejected(listOf(RejectReason.MISSING_IDENTITY))
         }
         if (row.total.minorUnits < 0L) return SaveOutcome.Rejected(listOf(RejectReason.NEGATIVE_MONEY))
-        expenses[row.id] = row
-        return SaveOutcome.Saved(row)
+        val existing = expenses[row.id]
+        val stored = row.copy(revision = (existing?.revision ?: 0L) + 1L)
+        expenses[stored.id] = stored
+        return SaveOutcome.Saved(stored)
+    }
+
+    fun deleteStandaloneExpense(id: String): SaveOutcome<Unit> {
+        val row = expenses[id] ?: return SaveOutcome.Rejected(listOf(RejectReason.MISSING_IDENTITY))
+        if (row.origin != ExpenseOrigin.STANDALONE) return SaveOutcome.Rejected(listOf(RejectReason.MISSING_IDENTITY))
+        expenses[id] = row.copy(deletedAt = System.currentTimeMillis(), revision = row.revision + 1L)
+        return SaveOutcome.Saved(Unit)
     }
 
     fun saveMaintenance(
@@ -333,7 +379,10 @@ class Logbook {
         }
         val disagreed = labour != null && parts != null &&
             amountsDisagree(labour.minorUnits + parts.minorUnits, row.total.minorUnits)
-        val stored = row.copy(amountsDisagreed = disagreed)
+        val existing = maintenance[row.id]
+        val revision = (existing?.revision ?: 0L) + 1L
+        val expenseId = existing?.expenseId ?: row.expenseId
+        val stored = row.copy(amountsDisagreed = disagreed, expenseId = expenseId, revision = revision)
         val expense = ExpenseRow(
             id = stored.expenseId,
             vehicleId = stored.vehicleId,
@@ -343,11 +392,28 @@ class Logbook {
             note = stored.note,
             origin = ExpenseOrigin.MAINTENANCE,
             originId = stored.id,
+            revision = revision,
         )
         maintenance[stored.id] = stored
         expenses[expense.id] = expense
         for (item in items) maintenanceItems[item.id] = item
         return SaveOutcome.Saved(stored)
+    }
+
+    fun deleteMaintenance(id: String): SaveOutcome<Unit> {
+        val row = maintenance[id] ?: return SaveOutcome.Rejected(listOf(RejectReason.MISSING_IDENTITY))
+        val at = System.currentTimeMillis()
+        maintenance[id] = row.copy(deletedAt = at, revision = row.revision + 1L)
+        val expense = expenses[row.expenseId]
+        if (expense != null) {
+            expenses[row.expenseId] = expense.copy(deletedAt = at, revision = expense.revision + 1L)
+        }
+        for ((itemId, item) in maintenanceItems) {
+            if (item.maintenanceId == id && item.deletedAt == null) {
+                maintenanceItems[itemId] = item.copy(deletedAt = at, revision = item.revision + 1L)
+            }
+        }
+        return SaveOutcome.Saved(Unit)
     }
 
     fun timeline(): List<TimelineRow> {

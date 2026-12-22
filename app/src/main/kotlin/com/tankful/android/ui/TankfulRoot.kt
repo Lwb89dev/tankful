@@ -96,16 +96,20 @@ private fun ShellScaffold(nav: NavHostController, route: String, tabs: Boolean, 
                 RefuelScreen(entry.arguments?.getString("id"), onDone = { nav.popBackStack() })
             }
             composable("odometer/new") { OdometerScreen(onDone = { nav.popBackStack() }) }
-            composable("expense/new") { ExpenseScreen(onDone = { nav.popBackStack() }) }
-            composable("expense/{id}") { ExpenseScreen(onDone = { nav.popBackStack() }) }
-            composable("maintenance/new") { MaintenanceScreen(onDone = { nav.popBackStack() }) }
-            composable("maintenance/{id}") { MaintenanceScreen(onDone = { nav.popBackStack() }) }
+            composable("expense/new") { ExpenseScreen(null, onDone = { nav.popBackStack() }) }
+            composable("expense/{id}") { entry ->
+                ExpenseScreen(entry.arguments?.getString("id"), onDone = { nav.popBackStack() })
+            }
+            composable("maintenance/new") { MaintenanceScreen(null, onDone = { nav.popBackStack() }) }
+            composable("maintenance/{id}") { entry ->
+                MaintenanceScreen(entry.arguments?.getString("id"), onDone = { nav.popBackStack() })
+            }
             composable("settings") { SettingsScreen(nav) }
             composable("more") { MoreScreen(nav) }
-            composable("settings/sync") { SyncScreen() }
-            composable("import") { ImportScreen() }
+            composable("settings/sync") { SyncScreen(onBack = { nav.popBackStack() }) }
+            composable("import") { ImportScreen(onBack = { nav.popBackStack() }) }
             composable("stations") { StationsScreen() }
-            composable("reminders") { RemindersScreen() }
+            composable("reminders") { RemindersScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }

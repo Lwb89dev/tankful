@@ -5,45 +5,31 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.widget.Toast
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
-import com.tankful.android.sync.AMBER_PACKAGE
-import com.tankful.android.transfer.IMPORT_FILE_CAP
-import com.tankful.android.transfer.readCapped
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,67 +41,82 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.tankful.android.R
 import com.tankful.android.data.catalogue.CatalogueEntry
-import com.tankful.android.data.catalogue.CatalogueFacet
-import com.tankful.android.data.catalogue.CatalogueNarrowing
-import com.tankful.android.data.catalogue.CataloguePick
-import com.tankful.android.data.catalogue.catalogueChoices
 import com.tankful.android.data.catalogue.displacementCc
-import com.tankful.android.data.catalogue.resolvePick
 import com.tankful.android.data.store.ImportChoice
 import com.tankful.android.model.ConfirmReason
+import com.tankful.android.model.EconomyPreference
 import com.tankful.android.model.FuelKind
 import com.tankful.android.model.OdometerReason
 import com.tankful.android.model.QuickFuelChoice
-import com.tankful.android.model.RejectReason
 import com.tankful.android.money.MAJOR_CURRENCIES
-import com.tankful.android.providers.PricedStation
 import com.tankful.android.providers.PostedPrice
+import com.tankful.android.providers.PricedStation
 import com.tankful.android.providers.fuelsOnCard
 import com.tankful.android.quantity.fillTotalText
 import com.tankful.android.quantity.odometerMetres
+import com.tankful.android.sync.AMBER_PACKAGE
+import com.tankful.android.time.InsightRange
+import com.tankful.android.transfer.IMPORT_FILE_CAP
+import com.tankful.android.transfer.ImportRowKind
+import com.tankful.android.transfer.readCapped
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -123,8 +124,30 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import com.tankful.android.time.InsightRange
 import java.util.UUID
+import kotlin.math.abs
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private val ORDERED_INSIGHT_RANGES = listOf(
+    InsightRange.LAST_30_DAYS,
+    InsightRange.CURRENT_MONTH,
+    InsightRange.LAST_MONTH,
+    InsightRange.LAST_90_DAYS,
+    InsightRange.CURRENT_YEAR,
+    InsightRange.PREVIOUS_YEAR,
+    InsightRange.ALL_TIME,
+)
+
+private val REMINDER_KINDS = listOf(
+    "INSURANCE",
+    "TAX",
+    "INSPECTION",
+    "SCHEDULED_SERVICE",
+    "ROADSIDE_ASSISTANCE",
+    "WARRANTY",
+    "ODOMETER_PROMPT",
+)
 
 @Composable
 fun FirstRunScreen(onHome: () -> Unit, model: EditorViewModel = hiltViewModel(), sync: SyncSettingsViewModel = hiltViewModel()) {
@@ -205,7 +228,8 @@ private fun LoginStep(sync: SyncSettingsViewModel, message: String, onLocal: () 
         if (!installed) Text(stringResource(R.string.login_amber_missing), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         Text(stringResource(R.string.login_amber_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
-    TankButton(stringResource(R.string.login_amber)) { sync.connect() }
+    TankButton(stringResource(R.string.continue_locally), onLocal)
+    SecondaryButton(stringResource(R.string.login_amber)) { sync.connect() }
     SignerLines(message)
     Text(stringResource(R.string.login_nsec_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(
@@ -223,9 +247,6 @@ private fun LoginStep(sync: SyncSettingsViewModel, message: String, onLocal: () 
         Text(stringResource(R.string.login_nsec_action))
     }
     LaunchedEffect(message) { launchAmber(message, sync, launcher) }
-    TextButton(onClick = onLocal, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.continue_locally))
-    }
 }
 
 @Composable
@@ -233,11 +254,11 @@ private fun SignerLines(message: String) {
     val ink = MaterialTheme.colorScheme.onBackground
     if (message == "unavailable") Text(stringResource(R.string.signer_unavailable), color = ink)
     if (message == "no-answer") Text(stringResource(R.string.signer_no_answer), color = ink)
-    if (message == "connected") Text(stringResource(R.string.signer_connected), color = ink)
-    if (message == "nsec-invalid") Text(stringResource(R.string.login_nsec_invalid), color = ink)
+    if (message == "connected") Text(stringResource(R.string.signer_connected), color = MaterialTheme.colorScheme.tertiary)
+    if (message == "nsec-invalid") Text(stringResource(R.string.login_nsec_invalid), color = MaterialTheme.colorScheme.error)
 }
 
-private fun launchAmber(message: String, sync: SyncSettingsViewModel, launcher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>) {
+private fun launchAmber(message: String, sync: SyncSettingsViewModel, launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
     if (message != "launch") return
     val intent = sync.publicKeyIntent()
     sync.consumeLaunch()
@@ -315,9 +336,17 @@ private fun togglePick(chosen: String, url: String): String {
 private fun chosenUrls(chosen: String): List<String> = PUBLIC_RELAYS.filter { pickContains(chosen, it) }
 
 @Composable
-fun HomeScreen(nav: NavHostController, model: DashboardViewModel = hiltViewModel()) {
+fun HomeScreen(
+    nav: NavHostController,
+    model: DashboardViewModel = hiltViewModel(),
+    timeline: TimelineViewModel = hiltViewModel(),
+) {
     val ui by model.ui.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val recent by timeline.rows.collectAsStateWithLifecycle()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.titleLarge)
             SettingsGear { nav.navigate("settings") }
@@ -329,40 +358,118 @@ fun HomeScreen(nav: NavHostController, model: DashboardViewModel = hiltViewModel
             TankButton(stringResource(R.string.add_vehicle)) { nav.navigate("vehicle/new") }
             return@Column
         }
-        Panel {
-            Text(ui.name, style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-            Text(ui.hero, style = HeroStyle, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { contentDescription = ui.hero })
-            val secondary = ui.secondary
-            if (secondary != null) Text(secondary, style = MetricStyle)
-            if (ui.liquidOnly) Text(stringResource(R.string.liquid_fuel_only))
-            if (ui.showOpen) Text(stringResource(R.string.fill_to_full))
-            DirectionLine(ui.direction, ui.deltaText)
+        if (ui.vehicles.size > 1) {
+            ChoiceRow {
+                ui.vehicles.forEach { chip ->
+                    ChoiceChip(chip.name, chip.selected) { model.selectVehicle(chip.id) }
+                }
+            }
         }
+        Panel(highlighted = true) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(ui.name, style = HudLabel, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (ui.subtitle.isNotEmpty()) {
+                        Text(ui.subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (ui.liquidOnly) {
+                    StatusBadge(stringResource(R.string.liquid_fuel_only), accent = true)
+                }
+            }
+            Text(
+                ui.hero,
+                style = HeroStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { contentDescription = ui.hero },
+            )
+            val secondary = ui.secondary
+            if (secondary != null) Text(secondary, style = MetricStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ui.showOpen) Text(stringResource(R.string.fill_to_full), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DirectionLine(ui.direction, ui.deltaText, ui.officialText)
+            if (ui.trend.size >= 2) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                Box(Modifier.fillMaxWidth().clickable {
+                    nav.navigate("insights") {
+                        popUpTo(nav.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }) {
+                    RateChart(
+                        points = ui.trend,
+                        unit = ui.rateUnit,
+                        averagePosition = ui.averagePosition,
+                        officialPosition = ui.officialPosition,
+                        compact = true,
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TankButton(stringResource(R.string.add_refuel)) { nav.navigate("refuel/new") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompactActionButton(stringResource(R.string.filter_odometer), Modifier.weight(1f)) { nav.navigate("odometer/new") }
+                CompactActionButton(stringResource(R.string.filter_expenses), Modifier.weight(1f)) { nav.navigate("expense/new") }
+                CompactActionButton(stringResource(R.string.filter_maintenance), Modifier.weight(1f)) { nav.navigate("maintenance/new") }
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Panel(Modifier.weight(1f)) {
                 Text(stringResource(R.string.month_spend), style = HudLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(ui.monthSpend, style = MetricStyle)
+                Text(ui.monthSpend, style = MetricStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Panel(Modifier.weight(1f)) {
                 Text(stringResource(R.string.spend_span_title), style = HudLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(ui.spendPerDistance, style = MetricStyle)
+                Text(ui.spendPerDistance, style = MetricStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Panel {
-            Text(ui.spanValue, style = MetricStyle)
-            val ownership = ui.ownership
-            if (ownership != null) {
-                Text("${stringResource(R.string.ownership)} $ownership", style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Panel(Modifier.weight(1f)) {
+                Text(stringResource(R.string.month_distance), style = HudLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ui.spanValue, style = MetricStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Panel(Modifier.weight(1f)) {
+                val own = ui.ownership
+                Text(
+                    stringResource(if (own != null) R.string.ownership else R.string.odometer),
+                    style = HudLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(own ?: ui.latestOdometer, style = MetricStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        TankButton(stringResource(R.string.add_refuel)) { nav.navigate("refuel/new") }
+
+        if (recent.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.recent_activity), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                TextButton(
+                    onClick = { nav.navigate("timeline") },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(stringResource(R.string.see_all), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            recent.take(3).forEach { line ->
+                TimelineEntryCard(line) { openTimelineEntry(nav, line) }
+            }
+        }
     }
 }
 
 @Composable
 fun TimelineScreen(nav: NavHostController, model: TimelineViewModel = hiltViewModel()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.nav_timeline), style = MaterialTheme.typography.titleLarge)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.nav_timeline), onBack = { nav.popBackStack() })
         TimelineBody(nav, model)
     }
 }
@@ -370,26 +477,111 @@ fun TimelineScreen(nav: NavHostController, model: TimelineViewModel = hiltViewMo
 @Composable
 private fun TimelineBody(nav: NavHostController, model: TimelineViewModel) {
     val rows by model.rows.collectAsStateWithLifecycle()
-    val hits by model.searchHits.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(stringResource(R.string.search), query) { query = it }
-        TankButton(stringResource(R.string.search)) { model.search(query) }
-        if (rows.isEmpty()) {
+    val totalCount by model.totalCount.collectAsStateWithLifecycle()
+    val query by model.query.collectAsStateWithLifecycle()
+    val filter by model.filter.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { model.search(it) },
+            label = { Text(stringResource(R.string.search)) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    TextButton(onClick = { model.search("") }) {
+                        Text(stringResource(R.string.search_clear), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            textStyle = FieldStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+            singleLine = true,
+            shape = MaterialTheme.shapes.small,
+            colors = instrumentFieldColors(),
+        )
+        ChoiceRow {
+            ChoiceChip(stringResource(R.string.filter_all), filter == null) { model.setFilter(null) }
+            ChoiceChip(stringResource(R.string.filter_refuels), filter == TimelineEntryKind.REFUEL) { model.setFilter(TimelineEntryKind.REFUEL) }
+            ChoiceChip(stringResource(R.string.filter_expenses), filter == TimelineEntryKind.EXPENSE) { model.setFilter(TimelineEntryKind.EXPENSE) }
+            ChoiceChip(stringResource(R.string.filter_maintenance), filter == TimelineEntryKind.MAINTENANCE) { model.setFilter(TimelineEntryKind.MAINTENANCE) }
+            ChoiceChip(stringResource(R.string.filter_odometer), filter == TimelineEntryKind.ODOMETER) { model.setFilter(TimelineEntryKind.ODOMETER) }
+        }
+        if (totalCount == 0) {
             Panel {
                 Text(stringResource(R.string.empty_timeline), style = MaterialTheme.typography.bodyLarge)
             }
             TankButton(stringResource(R.string.add_refuel)) { nav.navigate("refuel/new") }
             return@Column
         }
-        rows.forEach { line ->
-            val refuelId = line.refuelId
-            if (refuelId != null) {
-                DeckCard(selected = false, onClick = { nav.navigate("refuel/$refuelId") }) { TimelineCopy(line) }
+        if (rows.isEmpty()) {
+            Panel {
+                Text(stringResource(R.string.timeline_no_matches), style = MaterialTheme.typography.bodyLarge)
             }
-            if (refuelId == null) Panel { TimelineCopy(line) }
+            return@Column
         }
-        hits.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        val grouped = remember(rows) { rows.groupBy { it.monthKey to it.monthLabel } }
+        grouped.forEach { (_, entries) ->
+            val header = entries.firstOrNull()?.monthLabel.orEmpty()
+            if (header.isNotEmpty()) {
+                Text(header, style = HudLabel, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 4.dp))
+            }
+            entries.forEach { line ->
+                TimelineEntryCard(line) { openTimelineEntry(nav, line) }
+            }
+        }
+    }
+}
+
+private fun openTimelineEntry(nav: NavHostController, line: TimelineLine) {
+    when (line.kind) {
+        TimelineEntryKind.REFUEL -> nav.navigate("refuel/${line.id}")
+        TimelineEntryKind.EXPENSE -> nav.navigate("expense/${line.id}")
+        TimelineEntryKind.MAINTENANCE -> nav.navigate("maintenance/${line.id}")
+        TimelineEntryKind.ODOMETER -> Unit
+    }
+}
+
+@Composable
+private fun TimelineEntryCard(line: TimelineLine, onClick: () -> Unit) {
+    val tappable = line.kind != TimelineEntryKind.ODOMETER
+    val badgeText = when (line.kind) {
+        TimelineEntryKind.REFUEL -> line.fuel?.let { fuelKindLabel(it) } ?: stringResource(R.string.filter_refuels)
+        TimelineEntryKind.ODOMETER -> stringResource(R.string.odometer)
+        TimelineEntryKind.EXPENSE -> stringResource(R.string.filter_expenses)
+        TimelineEntryKind.MAINTENANCE -> stringResource(R.string.filter_maintenance)
+    }
+    val content: @Composable ColumnScope.() -> Unit = {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(line.dateLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StatusBadge(badgeText, accent = line.kind == TimelineEntryKind.REFUEL)
+                if (line.kind == TimelineEntryKind.REFUEL && line.fullTank) {
+                    StatusBadge(stringResource(R.string.full_tank))
+                }
+            }
+            if (!line.amountText.isNullOrBlank()) {
+                Text(line.amountText, style = MetricStyle.copy(fontSize = 22.sp), color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        if (line.headline.isNotBlank()) {
+            Text(line.headline, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), color = MaterialTheme.colorScheme.onSurface)
+        }
+        if (line.detail.isNotBlank()) {
+            Text(line.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!line.note.isNullOrBlank()) {
+            Text(line.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    if (tappable) {
+        DeckCard(selected = false, onClick = onClick, content = content)
+    } else {
+        Panel(content = content)
     }
 }
 
@@ -401,64 +593,187 @@ fun InsightsScreen(
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val selected by model.selected.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.nav_insights), style = MaterialTheme.typography.titleLarge)
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedConsumptionIdx by remember(ui.points) { mutableStateOf<Int?>(null) }
+    var selectedSecondaryIdx by remember(ui.secondaryPoints) { mutableStateOf<Int?>(null) }
+    var showPrimaryBreakdown by rememberSaveable { mutableStateOf(false) }
+    var showSecondaryBreakdown by rememberSaveable { mutableStateOf(false) }
+
+    val lowerIsBetter = ui.economyPreference != EconomyPreference.KM_PER_L.name &&
+        ui.economyPreference != EconomyPreference.KM_PER_KG.name
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.nav_insights), style = MaterialTheme.typography.titleLarge)
+            if (ui.vehicleName.isNotEmpty()) {
+                StatusBadge(ui.vehicleName, accent = true)
+            }
+        }
+        SegmentedTabs(
+            options = listOf(stringResource(R.string.insight_tab_charts), stringResource(R.string.insight_tab_history)),
+            selectedIndex = tabIndex,
+            onSelect = { tabIndex = it },
+        )
+        if (tabIndex == 1) {
+            TimelineBody(nav, timeline)
+            return@Column
+        }
         ChoiceRow {
-            InsightRange.entries.filter { it != InsightRange.CUSTOM }.forEach { range ->
+            ORDERED_INSIGHT_RANGES.forEach { range ->
                 ChoiceChip(rangeLabel(range), range == selected) { model.choose(range) }
             }
         }
-        Panel {
+        Panel(highlighted = true) {
             Text(ui.hero, style = HeroStyle, color = MaterialTheme.colorScheme.onSurface)
-            DirectionLine(ui.direction, ui.deltaText)
+            DirectionLine(ui.direction, ui.deltaText, ui.officialLabel)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                InlineStat(stringResource(R.string.insight_period_spend), ui.periodSpend, Modifier.weight(1f))
+                InlineStat(stringResource(R.string.insight_period_distance), ui.periodDistance, Modifier.weight(1f))
+                InlineStat(stringResource(R.string.insight_intervals_count), ui.intervalCount.toString(), Modifier.weight(0.7f))
+            }
         }
+
+        val best = ui.best
+        val worst = ui.worst
+        if (best != null || worst != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (best != null) {
+                    Panel(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.best), style = HudLabel, color = MaterialTheme.colorScheme.tertiary)
+                        Text(best, style = MetricStyle, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+                if (worst != null) {
+                    Panel(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.worst), style = HudLabel, color = MaterialTheme.colorScheme.error)
+                        Text(worst, style = MetricStyle, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
         Text(stringResource(R.string.insight_consumption), style = MaterialTheme.typography.titleLarge)
         Panel {
-            RateAxisLabel(ui.rateUnit)
-            RateChart(ui.points)
-            if (ui.points.isEmpty()) Text(stringResource(R.string.insight_no_consumption), style = MaterialTheme.typography.bodyLarge)
-            ui.points.forEach { point -> ConsumptionRow(point) }
+            RateChart(
+                points = ui.points,
+                unit = ui.rateUnit,
+                averagePosition = ui.averagePosition,
+                officialPosition = ui.officialPosition,
+                officialLabel = ui.officialLabel,
+                selectedIndex = selectedConsumptionIdx,
+                onSelectIndex = { selectedConsumptionIdx = it },
+                lowerIsBetter = lowerIsBetter,
+                onOpenRefuel = { nav.navigate("refuel/$it") },
+            )
+            if (ui.points.isEmpty()) {
+                Text(stringResource(R.string.insight_no_consumption), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                TextButton(
+                    onClick = { showPrimaryBreakdown = !showPrimaryBreakdown },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        stringResource(if (showPrimaryBreakdown) R.string.chart_hide_breakdown else R.string.chart_show_breakdown) + " (${ui.points.size})",
+                        style = HudLabel,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                AnimatedVisibility(visible = showPrimaryBreakdown) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ui.points.forEachIndexed { index, point ->
+                            ConsumptionRow(
+                                point = point,
+                                selected = index == selectedConsumptionIdx,
+                                onClick = { selectedConsumptionIdx = if (selectedConsumptionIdx == index) null else index },
+                            )
+                        }
+                    }
+                }
+            }
         }
+
         val secondaryFuel = ui.secondaryFuel
         if (secondaryFuel != null && ui.secondaryPoints.isNotEmpty()) {
             Text(fuelKindLabel(secondaryFuel), style = MaterialTheme.typography.titleLarge)
             Panel {
-                RateAxisLabel(rateUnitOf(secondaryFuel))
-                RateChart(ui.secondaryPoints)
-                ui.secondaryPoints.forEach { point -> ConsumptionRow(point) }
+                RateChart(
+                    points = ui.secondaryPoints,
+                    unit = rateUnitOf(secondaryFuel, ui.economyPreference),
+                    averagePosition = ui.secondaryAveragePosition,
+                    selectedIndex = selectedSecondaryIdx,
+                    onSelectIndex = { selectedSecondaryIdx = it },
+                    lowerIsBetter = lowerIsBetter,
+                    onOpenRefuel = { nav.navigate("refuel/$it") },
+                )
+                TextButton(
+                    onClick = { showSecondaryBreakdown = !showSecondaryBreakdown },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        stringResource(if (showSecondaryBreakdown) R.string.chart_hide_breakdown else R.string.chart_show_breakdown) + " (${ui.secondaryPoints.size})",
+                        style = HudLabel,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                AnimatedVisibility(visible = showSecondaryBreakdown) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ui.secondaryPoints.forEachIndexed { index, point ->
+                            ConsumptionRow(
+                                point = point,
+                                selected = index == selectedSecondaryIdx,
+                                onClick = { selectedSecondaryIdx = if (selectedSecondaryIdx == index) null else index },
+                            )
+                        }
+                    }
+                }
             }
         }
+
+        if (ui.monthlySpend.isNotEmpty()) {
+            Text(stringResource(R.string.chart_monthly_spend), style = MaterialTheme.typography.titleLarge)
+            Panel {
+                MonthlySpendChart(ui.monthlySpend)
+            }
+        }
+
         Text(stringResource(R.string.insight_distance_spend), style = MaterialTheme.typography.titleLarge)
-        if (ui.spend.isEmpty()) {
-            Text(stringResource(R.string.insight_no_ratio), style = MaterialTheme.typography.bodyLarge)
-        }
-        if (ui.spend.isNotEmpty()) {
-            Panel { RateChart(ui.spend) }
-        }
-        val best = ui.best
-        val worst = ui.worst
-        if (best != null) {
-            Panel {
-                Text(stringResource(R.string.best), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-                Text(best, style = MetricStyle)
+        Panel {
+            if (ui.spend.isEmpty()) {
+                Text(stringResource(R.string.insight_no_ratio), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                RateChart(
+                    points = ui.spend,
+                    unit = ui.spendUnit,
+                    averagePosition = ui.spendAveragePosition,
+                    lowerIsBetter = false,
+                    onOpenRefuel = { nav.navigate("refuel/$it") },
+                )
             }
         }
-        if (worst != null) {
-            Panel {
-                Text(stringResource(R.string.worst), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-                Text(worst, style = MetricStyle)
-            }
-        }
-        Text(stringResource(R.string.co2_unavailable))
-        Text(stringResource(R.string.nav_timeline), style = MaterialTheme.typography.titleLarge)
-        TimelineBody(nav, timeline)
+    }
+}
+
+@Composable
+private fun InlineStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MetricStyle.copy(fontSize = 20.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun GarageScreen(onOpen: (String) -> Unit, onNew: () -> Unit, model: GarageListViewModel = hiltViewModel()) {
     val lines by model.lines.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var pendingDelete by remember { mutableStateOf<GarageLine?>(null) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(stringResource(R.string.nav_garage), style = MaterialTheme.typography.titleLarge)
         if (lines.isEmpty()) {
             Panel {
@@ -468,18 +783,69 @@ fun GarageScreen(onOpen: (String) -> Unit, onNew: () -> Unit, model: GarageListV
             return@Column
         }
         lines.forEach { line ->
-            DeckCard(selected = false, onClick = { onOpen(line.id) }) {
-                Text(line.name, style = MaterialTheme.typography.titleLarge)
-                if (line.titledByNick) Text("${line.make} ${line.model}", style = MaterialTheme.typography.bodyLarge)
-                Text(garageFuel(line.fuel, line.secondaryFuel), style = MaterialTheme.typography.bodyLarge)
-                Text("${stringResource(R.string.odometer)} ${line.odometer}", style = MaterialTheme.typography.bodyMedium)
-                Text(line.consumption, style = MetricStyle)
+            DeckCard(
+                selected = line.selected,
+                onClick = {
+                    if (!line.selected) model.selectVehicle(line.id) else onOpen(line.id)
+                },
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(line.name, style = MaterialTheme.typography.titleLarge)
+                        val identity = buildList {
+                            if (line.titledByNick) add("${line.make} ${line.model}")
+                            add(line.year.toString())
+                            if (!line.plate.isNullOrBlank()) add(line.plate)
+                        }.joinToString(" · ")
+                        Text(identity, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (line.selected) {
+                        StatusBadge(stringResource(R.string.vehicle_active), accent = true)
+                    }
+                }
+                Text(garageFuel(line.fuel, line.secondaryFuel), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    InlineStat(stringResource(R.string.insight_consumption).substringBefore(' '), line.consumption, Modifier.weight(1f))
+                    InlineStat(stringResource(R.string.odometer), line.odometer, Modifier.weight(1f))
+                    InlineStat(stringResource(R.string.total), line.spend, Modifier.weight(1f))
+                }
                 val secondary = line.secondary
-                if (secondary != null) Text(secondary, style = MaterialTheme.typography.bodyMedium)
-                Text(line.spend, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (secondary != null) Text(secondary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!line.selected) {
+                        TextButton(onClick = { model.selectVehicle(line.id) }) {
+                            Text(stringResource(R.string.vehicle_select), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    TextButton(onClick = { onOpen(line.id) }) {
+                        Text(stringResource(R.string.vehicle_edit), style = HudLabel, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Box(Modifier.weight(1f))
+                    TextButton(onClick = { pendingDelete = line }) {
+                        Text(stringResource(R.string.vehicle_delete), style = HudLabel, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
         TankButton(stringResource(R.string.add_vehicle), onNew)
+    }
+
+    val toDelete = pendingDelete
+    if (toDelete != null) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.vehicle_delete_title),
+            body = stringResource(R.string.vehicle_delete_body),
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                model.deleteVehicle(toDelete.id)
+                pendingDelete = null
+            },
+        )
     }
 }
 
@@ -492,8 +858,9 @@ fun VehicleScreen(id: String?, onDone: () -> Unit, model: EditorViewModel = hilt
 @Composable
 private fun NewVehicleScreen(onDone: () -> Unit, model: EditorViewModel) {
     val result by model.result.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
-        VehiclePicker(model, result)
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScreenHeader(stringResource(R.string.add_vehicle), onBack = onDone)
+        Box(Modifier.weight(1f).fillMaxWidth()) { VehiclePicker(model, result) }
     }
     LaunchedEffect(result) {
         if (result is FormResult.Saved) onDone()
@@ -503,11 +870,90 @@ private fun NewVehicleScreen(onDone: () -> Unit, model: EditorViewModel) {
 @Composable
 private fun ExistingVehicleScreen(id: String, onDone: () -> Unit, model: EditorViewModel) {
     val result by model.result.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
-        VehiclePicker(model, result, id)
+    var loaded by remember { mutableStateOf<VehicleEdit?>(null) }
+    var pickingCatalogue by rememberSaveable { mutableStateOf(false) }
+    var nickname by rememberSaveable { mutableStateOf("") }
+    var plate by rememberSaveable { mutableStateOf("") }
+    var economyPref by rememberSaveable { mutableStateOf(EconomyPreference.L_PER_100KM.name) }
+    var purchasePrice by rememberSaveable { mutableStateOf("") }
+    var officialCombined by rememberSaveable { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    LaunchedEffect(id) {
+        val read = model.readVehicle(id) ?: return@LaunchedEffect
+        loaded = read
+        nickname = read.nickname
+        plate = read.plate
+        economyPref = read.economyPreference
+        purchasePrice = read.purchasePrice
+        officialCombined = read.officialCombined
     }
     LaunchedEffect(result) {
         if (result is FormResult.Saved) onDone()
+    }
+
+    if (pickingCatalogue) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScreenHeader(stringResource(R.string.vehicle_change_catalogue), onBack = { pickingCatalogue = false })
+            Box(Modifier.weight(1f).fillMaxWidth()) { VehiclePicker(model, result, id) }
+        }
+        return
+    }
+
+    val vehicle = loaded
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeader(vehicle?.let { "${it.make} ${it.model}" } ?: stringResource(R.string.vehicle_edit), onBack = onDone)
+        if (vehicle != null) {
+            Panel {
+                Text("${vehicle.year} · ${garageFuel(vehicle.primaryFuel, vehicle.secondaryFuel)}", style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                Text("${vehicle.make} ${vehicle.model}", style = MaterialTheme.typography.titleLarge)
+            }
+            Field(stringResource(R.string.nickname), nickname) { if (it.length <= 40) nickname = it }
+            Field(stringResource(R.string.plate), plate) { plate = it }
+            if (vehicle.primaryFuel != FuelKind.ELECTRIC.name && vehicle.primaryFuel != FuelKind.HYDROGEN.name) {
+                Text(stringResource(R.string.vehicle_economy_unit), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                val isCng = vehicle.primaryFuel == FuelKind.CNG.name
+                val opt1 = if (isCng) EconomyPreference.KG_PER_100KM.name else EconomyPreference.L_PER_100KM.name
+                val opt2 = if (isCng) EconomyPreference.KM_PER_KG.name else EconomyPreference.KM_PER_L.name
+                val label1 = if (isCng) "kg/100 km" else "L/100 km"
+                val label2 = if (isCng) "km/kg" else "km/L"
+                ChoiceRow {
+                    ChoiceChip(label1, economyPref == opt1) { economyPref = opt1 }
+                    ChoiceChip(label2, economyPref == opt2) { economyPref = opt2 }
+                }
+                Field(
+                    stringResource(R.string.official_combined) + " ($label1)",
+                    officialCombined,
+                    keyboard = KeyboardType.Decimal,
+                ) { officialCombined = it }
+            }
+            Field(
+                "${stringResource(R.string.vehicle_purchase_price)} (${vehicle.purchaseCurrency})",
+                purchasePrice,
+                keyboard = KeyboardType.Decimal,
+            ) { purchasePrice = it }
+            TankButton(stringResource(R.string.save)) {
+                model.updateVehicleDetails(id, nickname, plate, economyPref, purchasePrice, officialCombined)
+            }
+            OutcomeText(result)
+            SecondaryButton(stringResource(R.string.vehicle_change_catalogue)) { pickingCatalogue = true }
+            DangerButton(stringResource(R.string.vehicle_delete)) { confirmDelete = true }
+        }
+    }
+
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.vehicle_delete_title),
+            body = stringResource(R.string.vehicle_delete_body),
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                model.deleteVehicle(id)
+            },
+        )
     }
 }
 
@@ -519,8 +965,10 @@ fun RefuelScreen(refuelId: String?, onDone: () -> Unit, model: EditorViewModel =
     val id = refuelId ?: freshId
     var quantity by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
+    var totalPaid by rememberSaveable { mutableStateOf("") }
     var secondQuantity by rememberSaveable { mutableStateOf("") }
     var secondPrice by rememberSaveable { mutableStateOf("") }
+    var secondTotalPaid by rememberSaveable { mutableStateOf("") }
     var odometer by rememberSaveable { mutableStateOf("") }
     var station by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -535,18 +983,35 @@ fun RefuelScreen(refuelId: String?, onDone: () -> Unit, model: EditorViewModel =
     var formReady by rememberSaveable { mutableStateOf(refuelId == null) }
     var acks by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var reason by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val fuels by model.refuelFuels.collectAsStateWithLifecycle()
     val result by model.result.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.add_refuel), onBack = onDone)
         if (formReady) RefuelBody(
-            fuels, id, secondId, quantity, price, secondQuantity, secondPrice,
+            fuels, id, secondId, quantity, price, totalPaid, secondQuantity, secondPrice, secondTotalPaid,
             odometer, station, note, full, dateIso, secondDate, readingId, clockEpoch, savedCurrency,
             lockedFuel, odometerMissing, acks, reason, result, model,
-            { quantity = it }, { price = it },
-            { secondQuantity = it }, { secondPrice = it },
-            { odometer = it }, { station = it }, { note = it }, { full = it },
-            { dateIso = it }, { secondDate = it }, { odometerMissing = it },
-            { acks = it }, { reason = it },
+            { quantity = it; acks = emptyList(); reason = null },
+            { price = it; acks = emptyList(); reason = null },
+            { totalPaid = it; acks = emptyList(); reason = null },
+            { secondQuantity = it; acks = emptyList(); reason = null },
+            { secondPrice = it; acks = emptyList(); reason = null },
+            { secondTotalPaid = it; acks = emptyList(); reason = null },
+            { odometer = it; odometerMissing = false; acks = emptyList(); reason = null },
+            { station = it },
+            { note = it },
+            { full = it },
+            { dateIso = it; acks = emptyList(); reason = null },
+            { secondDate = it; acks = emptyList(); reason = null },
+            { odometerMissing = it },
+            { acks = it },
+            { reason = it },
+            if (refuelId != null) ({ confirmDelete = true }) else null,
         )
     }
     LaunchedEffect(refuelId) {
@@ -554,6 +1019,7 @@ fun RefuelScreen(refuelId: String?, onDone: () -> Unit, model: EditorViewModel =
         val loaded = model.readRefuel(refuelId) ?: return@LaunchedEffect
         quantity = loaded.quantity
         price = loaded.price
+        totalPaid = loaded.total
         odometer = loaded.odometer
         station = loaded.station
         note = loaded.note
@@ -568,6 +1034,17 @@ fun RefuelScreen(refuelId: String?, onDone: () -> Unit, model: EditorViewModel =
     LaunchedEffect(result) {
         if (result is FormResult.Saved) onDone()
     }
+    if (confirmDelete && refuelId != null) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.delete_confirm_title),
+            body = null,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                model.deleteRefuel(refuelId)
+            },
+        )
+    }
 }
 
 @Composable
@@ -581,15 +1058,27 @@ fun OdometerScreen(onDone: () -> Unit, model: EditorViewModel = hiltViewModel())
     val lastOdometer by model.lastOdometer.collectAsStateWithLifecycle()
     val odometerHint = if (imperial) R.string.refuel_odometer_miles else R.string.refuel_odometer_hint
     val hint = stringResource(odometerHint) + "\n" + stringResource(R.string.refuel_last_update) + " " + lastOdometer
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(stringResource(R.string.odometer), value, hint, KeyboardType.Number) { value = it }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.add_odometer), onBack = onDone)
+        Field(stringResource(R.string.odometer), value, hint, KeyboardType.Number) {
+            value = it
+            acks = emptyList()
+            reason = null
+        }
         TankButton(stringResource(R.string.save)) {
             model.saveOdometer(id, value, acks.map { ConfirmReason.valueOf(it) }.toSet(), reason?.let { OdometerReason.valueOf(it) })
         }
         if (result is FormResult.OdometerConfirm) {
-            TankButton(stringResource(R.string.save_anyway)) { acks = confirmReasons(result).map { it.name } }
-            TankButton(stringResource(R.string.reason_correction)) { reason = OdometerReason.CORRECTION.name }
-            TankButton(stringResource(R.string.reason_replacement)) { reason = OdometerReason.REPLACEMENT.name }
+            val reasons = confirmReasons(result)
+            if (ConfirmReason.ODOMETER_ORDER in reasons) {
+                SecondaryButton(stringResource(R.string.reason_correction)) { reason = OdometerReason.CORRECTION.name }
+                SecondaryButton(stringResource(R.string.reason_replacement)) { reason = OdometerReason.REPLACEMENT.name }
+            } else {
+                SecondaryButton(stringResource(R.string.save_anyway)) { acks = reasons.map { it.name } }
+            }
         }
         OutcomeText(result)
     }
@@ -604,66 +1093,166 @@ fun OdometerScreen(onDone: () -> Unit, model: EditorViewModel = hiltViewModel())
 }
 
 @Composable
-fun ExpenseScreen(onDone: () -> Unit, model: EditorViewModel = hiltViewModel()) {
-    val id = rememberSaveable { UUID.randomUUID().toString() }
+fun ExpenseScreen(expenseId: String?, onDone: () -> Unit, model: EditorViewModel = hiltViewModel()) {
+    val freshId = rememberSaveable { UUID.randomUUID().toString() }
+    val today = rememberSaveable { LocalDate.now().toString() }
+    val id = expenseId ?: freshId
     var total by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("legal.insurance") }
+    var dateIso by rememberSaveable { mutableStateOf(today) }
+    var clockEpoch by rememberSaveable { mutableStateOf(0L) }
+    var savedCurrency by rememberSaveable { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
     val categories by model.categories.collectAsStateWithLifecycle()
     val result by model.result.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+    LaunchedEffect(expenseId) {
+        if (expenseId == null) return@LaunchedEffect
+        val loaded = model.readExpense(expenseId) ?: return@LaunchedEffect
+        category = loaded.categoryId
+        total = loaded.total
+        note = loaded.note
+        dateIso = loaded.dateIso
+        clockEpoch = loaded.clockEpochMs
+        savedCurrency = loaded.currencyCode
+    }
+    LaunchedEffect(result) {
+        if (result is FormResult.Saved) onDone()
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.add_expense), onBack = onDone)
+        DateField(dateIso) { dateIso = it }
         Text(stringResource(R.string.category), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
         ChoiceRow {
             categories.forEach { row ->
                 ChoiceChip(row.displayName, row.id == category) { category = row.id }
             }
         }
-        Field(stringResource(R.string.total), total) { total = it }
+        Field(stringResource(R.string.total), total, keyboard = KeyboardType.Decimal) { total = it }
         Field(stringResource(R.string.note), note) { note = it }
-        TankButton(stringResource(R.string.save)) { model.saveExpense(id, category, total, note) }
+        TankButton(stringResource(R.string.save)) {
+            model.saveExpense(id, category, total, note, dateIso, clockEpoch, savedCurrency)
+        }
         OutcomeText(result)
+        if (expenseId != null) {
+            DangerButton(stringResource(R.string.delete_entry)) { confirmDelete = true }
+        }
     }
-    LaunchedEffect(result) {
-        if (result is FormResult.Saved) onDone()
+
+    if (confirmDelete && expenseId != null) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.delete_confirm_title),
+            body = null,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                model.deleteExpense(expenseId)
+            },
+        )
     }
 }
 
 @Composable
-fun MaintenanceScreen(onDone: () -> Unit, model: EditorViewModel = hiltViewModel()) {
-    val id = rememberSaveable { UUID.randomUUID().toString() }
+fun MaintenanceScreen(maintenanceId: String?, onDone: () -> Unit, model: EditorViewModel = hiltViewModel()) {
+    val freshId = rememberSaveable { UUID.randomUUID().toString() }
+    val today = rememberSaveable { LocalDate.now().toString() }
+    val id = maintenanceId ?: freshId
     var total by rememberSaveable { mutableStateOf("") }
     var labour by rememberSaveable { mutableStateOf("") }
     var parts by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var provider by rememberSaveable { mutableStateOf("") }
     var service by rememberSaveable { mutableStateOf("general_service") }
+    var dateIso by rememberSaveable { mutableStateOf(today) }
+    var clockEpoch by rememberSaveable { mutableStateOf(0L) }
+    var savedCurrency by rememberSaveable { mutableStateOf("") }
     var acks by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val types by model.serviceTypes.collectAsStateWithLifecycle()
     val result by model.result.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+    LaunchedEffect(maintenanceId) {
+        if (maintenanceId == null) return@LaunchedEffect
+        val loaded = model.readMaintenance(maintenanceId) ?: return@LaunchedEffect
+        total = loaded.total
+        labour = loaded.labour
+        parts = loaded.parts
+        provider = loaded.provider
+        note = loaded.note
+        service = loaded.serviceTypeId
+        dateIso = loaded.dateIso
+        clockEpoch = loaded.clockEpochMs
+        savedCurrency = loaded.currencyCode
+    }
+    LaunchedEffect(acks) {
+        if (acks.isNotEmpty()) {
+            model.saveMaintenance(
+                MaintenanceInput(
+                    id, total, labour, parts, note, service, "maintenance.scheduled_service",
+                    provider, acks.map { ConfirmReason.valueOf(it) }.toSet(), dateIso, clockEpoch, savedCurrency,
+                ),
+            )
+        }
+    }
+    LaunchedEffect(result) {
+        if (result is FormResult.Saved) onDone()
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.add_maintenance), onBack = onDone)
+        DateField(dateIso) { dateIso = it }
         Text(stringResource(R.string.service_type), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
         ChoiceRow {
             types.forEach { row ->
                 ChoiceChip(row.displayName, row.id == service) { service = row.id }
             }
         }
-        Field(stringResource(R.string.total), total) { total = it }
-        Field(stringResource(R.string.labour), labour) { labour = it }
-        Field(stringResource(R.string.parts), parts) { parts = it }
+        Field(stringResource(R.string.total), total, keyboard = KeyboardType.Decimal) { total = it; acks = emptyList() }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                Field(stringResource(R.string.labour), labour, keyboard = KeyboardType.Decimal) { labour = it; acks = emptyList() }
+            }
+            Box(Modifier.weight(1f)) {
+                Field(stringResource(R.string.parts), parts, keyboard = KeyboardType.Decimal) { parts = it; acks = emptyList() }
+            }
+        }
         Field(stringResource(R.string.provider), provider) { provider = it }
         Field(stringResource(R.string.note), note) { note = it }
         TankButton(stringResource(R.string.save)) {
             model.saveMaintenance(
-                MaintenanceInput(id, total, labour, parts, note, service, "maintenance.scheduled_service", provider, acks.map { ConfirmReason.valueOf(it) }.toSet()),
+                MaintenanceInput(
+                    id, total, labour, parts, note, service, "maintenance.scheduled_service",
+                    provider, acks.map { ConfirmReason.valueOf(it) }.toSet(), dateIso, clockEpoch, savedCurrency,
+                ),
             )
         }
         if (result is FormResult.Confirm) {
-            TankButton(stringResource(R.string.confirm)) { acks = confirmReasons(result).map { it.name } }
+            SecondaryButton(stringResource(R.string.confirm)) { acks = confirmReasons(result).map { it.name } }
         }
         OutcomeText(result)
+        if (maintenanceId != null) {
+            DangerButton(stringResource(R.string.delete_entry)) { confirmDelete = true }
+        }
     }
-    LaunchedEffect(result) {
-        if (result is FormResult.Saved) onDone()
+
+    if (confirmDelete && maintenanceId != null) {
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.delete_confirm_title),
+            body = null,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                model.deleteMaintenance(maintenanceId)
+            },
+        )
     }
 }
 
@@ -676,38 +1265,75 @@ fun SettingsScreen(
     val context = LocalContext.current
     val file by model.exportFile.collectAsStateWithLifecycle()
     val theme by model.theme.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.settings), onBack = { nav.popBackStack() })
         ProfileRow(sync)
-        UnitsAndCurrency(model)
-        Text(stringResource(R.string.theme), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-        ChoiceRow {
-            ChoiceChip(stringResource(R.string.theme_system), theme == "SYSTEM") { model.setTheme("SYSTEM") }
-            ChoiceChip(stringResource(R.string.theme_light), theme == "LIGHT") { model.setTheme("LIGHT") }
-            ChoiceChip(stringResource(R.string.theme_dark), theme == "DARK") { model.setTheme("DARK") }
+        Panel {
+            UnitsAndCurrency(model)
         }
-        Text(stringResource(R.string.export_warning))
-        TankButton(stringResource(R.string.export_action)) { model.export() }
-        TankButton(stringResource(R.string.import_action)) { nav.navigate("import") }
-        TankButton(stringResource(R.string.sync_title)) { nav.navigate("settings/sync") }
-        RelayEditor(sync)
-        SupportRow()
+        Panel {
+            Text(stringResource(R.string.section_appearance), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+            ChoiceRow {
+                ChoiceChip(stringResource(R.string.theme_system), theme == "SYSTEM") { model.setTheme("SYSTEM") }
+                ChoiceChip(stringResource(R.string.theme_light), theme == "LIGHT") { model.setTheme("LIGHT") }
+                ChoiceChip(stringResource(R.string.theme_dark), theme == "DARK") { model.setTheme("DARK") }
+            }
+        }
+        Panel {
+            Text(stringResource(R.string.section_backup_sync), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+            Text(stringResource(R.string.export_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TankButton(stringResource(R.string.export_action)) { model.export() }
+            SecondaryButton(stringResource(R.string.import_action)) { nav.navigate("import") }
+            SecondaryButton(stringResource(R.string.sync_title)) { nav.navigate("settings/sync") }
+        }
+        Panel {
+            RelayEditor(sync)
+        }
+        Panel {
+            Text(stringResource(R.string.section_support), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+            SupportRow()
+        }
     }
     LaunchedEffect(file) {
         val ready = file ?: return@LaunchedEffect
+        model.consumeExport()
         shareExport(context, ready)
     }
 }
 
 @Composable
 fun MoreScreen(nav: NavHostController) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(stringResource(R.string.nav_more), style = MaterialTheme.typography.titleLarge)
-        TankButton(stringResource(R.string.reminders)) { nav.navigate("reminders") }
-        TankButton(stringResource(R.string.add_refuel)) { nav.navigate("refuel/new") }
-        TankButton(stringResource(R.string.add_odometer)) { nav.navigate("odometer/new") }
-        TankButton(stringResource(R.string.add_expense)) { nav.navigate("expense/new") }
-        TankButton(stringResource(R.string.add_maintenance)) { nav.navigate("maintenance/new") }
+        Text(stringResource(R.string.quick_actions), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+        DeckCard(selected = false, onClick = { nav.navigate("refuel/new") }) {
+            Text(stringResource(R.string.add_refuel), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        DeckCard(selected = false, onClick = { nav.navigate("odometer/new") }) {
+            Text(stringResource(R.string.add_odometer), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        DeckCard(selected = false, onClick = { nav.navigate("expense/new") }) {
+            Text(stringResource(R.string.add_expense), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        DeckCard(selected = false, onClick = { nav.navigate("maintenance/new") }) {
+            Text(stringResource(R.string.add_maintenance), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        DeckCard(selected = false, onClick = { nav.navigate("reminders") }) {
+            Text(stringResource(R.string.reminders), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        DeckCard(selected = false, onClick = { nav.navigate("timeline") }) {
+            Text(stringResource(R.string.nav_timeline), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
+        DeckCard(selected = false, onClick = { nav.navigate("settings") }) {
+            Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp))
+        }
     }
 }
 
@@ -725,7 +1351,7 @@ private fun RelayEditor(sync: SyncSettingsViewModel) {
         invalid = false
     }
     if (invalid) Text(stringResource(R.string.relay_invalid), color = MaterialTheme.colorScheme.error)
-    TankButton(stringResource(R.string.relay_add)) {
+    SecondaryButton(stringResource(R.string.relay_add)) {
         val accepted = sync.addRelay(draft)
         if (!accepted) invalid = true
         if (accepted) draft = ""
@@ -735,8 +1361,8 @@ private fun RelayEditor(sync: SyncSettingsViewModel) {
 @Composable
 private fun SupportRow() {
     val context = LocalContext.current
-    Text(LIGHTNING_ADDRESS, style = MaterialTheme.typography.bodyMedium)
-    TankButton(stringResource(R.string.support_tankful)) {
+    Text(LIGHTNING_ADDRESS, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SecondaryButton(stringResource(R.string.support_tankful)) {
         val opened = openLightningSupport(context)
         if (!opened) showCopied(context)
     }
@@ -751,13 +1377,16 @@ private fun showCopied(context: Context) {
 private fun ProfileRow(sync: SyncSettingsViewModel) {
     val card by sync.profile.collectAsStateWithLifecycle()
     val shown = card ?: return
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ProfileMark(shown.picture)
-        Text(shown.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+    Panel {
+        Text(stringResource(R.string.section_profile), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ProfileMark(shown.picture)
+            Text(shown.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
@@ -783,9 +1412,9 @@ private fun RelayRow(url: String, up: Boolean?, onRemove: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RelayMark(up)
-        Text(url, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(url, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.relay_remove))
+            Text(stringResource(R.string.relay_remove), color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -810,23 +1439,39 @@ private fun RelayMark(up: Boolean?) {
 }
 
 @Composable
-fun SyncScreen(model: SyncSettingsViewModel = hiltViewModel()) {
+fun SyncScreen(onBack: () -> Unit = {}, model: SyncSettingsViewModel = hiltViewModel()) {
     val enabled by model.enabled.collectAsStateWithLifecycle()
     val nip09 by model.nip09.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.sync_title), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.sync_off))
-        TankButton(if (enabled) stringResource(R.string.disable_sync) else stringResource(R.string.enable_sync)) {
-            model.setEnabled(!enabled)
+    val installed by model.amberInstalled.collectAsStateWithLifecycle()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.sync_title), onBack = onBack)
+        Panel {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(if (enabled) R.string.disable_sync else R.string.enable_sync), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                    Text(stringResource(if (enabled) R.string.sync_on else R.string.sync_off), style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(checked = enabled, onCheckedChange = { model.setEnabled(it) })
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.nip09), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = nip09, onCheckedChange = { model.setNip09(it) })
+            }
         }
-        val installed by model.amberInstalled.collectAsStateWithLifecycle()
-        if (installed) Text(stringResource(R.string.login_amber_found))
-        if (!installed) Text(stringResource(R.string.login_amber_missing))
-        TankButton(stringResource(R.string.connect_signer)) { model.connect() }
-        TankButton(stringResource(R.string.disconnect_signer)) { model.disconnect() }
-        TankButton(stringResource(R.string.nip09)) { model.setNip09(!nip09) }
-        SignerLines(message)
+        Panel {
+            Text(
+                stringResource(if (installed) R.string.login_amber_found else R.string.login_amber_missing),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TankButton(stringResource(R.string.connect_signer)) { model.connect() }
+            SecondaryButton(stringResource(R.string.disconnect_signer)) { model.disconnect() }
+            SignerLines(message)
+        }
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         acceptAmberResult(result, model)
@@ -835,32 +1480,56 @@ fun SyncScreen(model: SyncSettingsViewModel = hiltViewModel()) {
 }
 
 @Composable
-fun ImportScreen(model: ImportViewModel = hiltViewModel()) {
+fun ImportScreen(onBack: () -> Unit = {}, model: ImportViewModel = hiltViewModel()) {
     val preview by model.preview.collectAsStateWithLifecycle()
+    val selectedChoices by model.selectedChoices.collectAsStateWithLifecycle()
+    val applied by model.applied.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val bytes = context.contentResolver.openInputStream(uri)?.use { readCapped(it, IMPORT_FILE_CAP) }
         model.loadDocument(bytes)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.import_action), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.export_warning))
-        TankButton(stringResource(R.string.import_action)) { open.launch(arrayOf("application/json", "application/zip", "*/*")) }
-        val rows = preview?.rows.orEmpty()
-        rows.forEach { row ->
-            Text("${row.id} ${row.kind}")
-            if (row.kind == com.tankful.android.transfer.ImportRowKind.CONFLICT) {
-                TankButton("Keep") { model.choose(row.id, ImportChoice.KEEP) }
-                TankButton("Replace") { model.choose(row.id, ImportChoice.REPLACE) }
-                TankButton("Skip") { model.choose(row.id, ImportChoice.SKIP) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.import_action), onBack = onBack)
+        Panel {
+            Text(stringResource(R.string.export_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TankButton(stringResource(R.string.import_action)) { open.launch(arrayOf("application/json", "application/zip", "*/*")) }
+        }
+        if (applied) {
+            Panel(highlighted = true) {
+                Text(stringResource(R.string.import_applied), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary)
             }
         }
-        if (preview?.refused == null && rows.isNotEmpty()) TankButton(stringResource(R.string.save)) { model.apply() }
+        val rows = preview?.rows.orEmpty()
+        rows.forEach { row ->
+            Panel {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.id.take(12), style = MaterialTheme.typography.bodyMedium)
+                    StatusBadge(row.kind.name, accent = row.kind == ImportRowKind.INSERT, danger = row.kind == ImportRowKind.CONFLICT || row.kind == ImportRowKind.MALFORMED)
+                }
+                if (row.kind == ImportRowKind.CONFLICT) {
+                    val chosen = selectedChoices[row.id]
+                    ChoiceRow {
+                        ChoiceChip(stringResource(R.string.import_keep), chosen == ImportChoice.KEEP) { model.choose(row.id, ImportChoice.KEEP) }
+                        ChoiceChip(stringResource(R.string.import_replace), chosen == ImportChoice.REPLACE) { model.choose(row.id, ImportChoice.REPLACE) }
+                        ChoiceChip(stringResource(R.string.import_skip), chosen == ImportChoice.SKIP) { model.choose(row.id, ImportChoice.SKIP) }
+                    }
+                }
+            }
+        }
+        if (preview?.refused == null && rows.isNotEmpty() && !applied) {
+            TankButton(stringResource(R.string.save)) { model.apply() }
+        }
         val refused = preview?.refused
-        if (refused != null) Text(refused)
+        if (refused != null) {
+            val text = if (refused == "too large") stringResource(R.string.import_file_too_large) else refused
+            Text(text, color = MaterialTheme.colorScheme.error)
+        }
     }
-    LaunchedEffect(open) { context.packageName }
 }
 
 @Composable
@@ -918,28 +1587,93 @@ fun StationsScreen(model: StationsViewModel = hiltViewModel()) {
 }
 
 @Composable
-fun RemindersScreen(model: RemindersViewModel = hiltViewModel()) {
+fun RemindersScreen(onBack: () -> Unit = {}, model: RemindersViewModel = hiltViewModel()) {
     val reminders by model.reminders.collectAsStateWithLifecycle()
-    var due by rememberSaveable { mutableStateOf("") }
+    val defaultDue = rememberSaveable { LocalDate.now().plusMonths(1).toString() }
+    var due by rememberSaveable { mutableStateOf(defaultDue) }
+    var kind by rememberSaveable { mutableStateOf("INSURANCE") }
     var vehicle by remember { mutableStateOf<String?>(null) }
+    var renewing by remember { mutableStateOf<com.tankful.android.data.db.ReminderEntity?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) { model.selectedVehicle { vehicle = it } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.reminders), style = MaterialTheme.typography.titleLarge)
-        Field(stringResource(R.string.next_due), due) { due = it }
-        TankButton(stringResource(R.string.enable_reminder)) {
-            val id = vehicle ?: return@TankButton
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            model.save(id, "INSURANCE", due, true)
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeader(stringResource(R.string.reminders), onBack = onBack)
+        Panel {
+            Text(stringResource(R.string.due_kind_label), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+            ChoiceRow {
+                REMINDER_KINDS.forEach { item ->
+                    ChoiceChip(reminderKindLabel(item), item == kind) { kind = item }
+                }
+            }
+            if (kind != "ODOMETER_PROMPT") {
+                DateField(due, label = stringResource(R.string.next_due)) { due = it }
+            }
+            TankButton(stringResource(R.string.enable_reminder)) {
+                val id = vehicle ?: return@TankButton
+                if (Build.VERSION.SDK_INT >= 33) {
+                    permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                model.save(id, kind, if (kind == "ODOMETER_PROMPT") "" else due, true)
+            }
         }
         reminders.forEach { row ->
             Panel {
-                Text("${row.kind} ${row.dueDate.orEmpty()}", style = MaterialTheme.typography.titleLarge)
-                TankButton(stringResource(R.string.renewed)) { model.renewed(row, due) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(reminderKindLabel(row.kind), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
+                        val dueText = row.dueDate?.let { iso ->
+                            runCatching { mediumDate(LocalDate.parse(iso).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }.getOrDefault(iso)
+                        } ?: "30 d"
+                        Text(dueText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = row.enabled, onCheckedChange = { model.toggle(row, it) })
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    if (row.kind != "ODOMETER_PROMPT") {
+                        TextButton(onClick = { renewing = row }) {
+                            Text(stringResource(R.string.renewed), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    TextButton(onClick = { model.delete(row) }) {
+                        Text(stringResource(R.string.vehicle_delete), style = HudLabel, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
-        Text(stringResource(R.string.permission_needed))
+        Text(stringResource(R.string.permission_needed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+
+    val toRenew = renewing
+    if (toRenew != null) {
+        val base = toRenew.dueDate?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess } ?: LocalDate.now().plusYears(1).toString()
+        DateDialog(
+            iso = base,
+            onConfirm = { picked ->
+                model.renewed(toRenew, picked)
+                renewing = null
+            },
+            onDismiss = { renewing = null },
+        )
+    }
+}
+
+@Composable
+private fun reminderKindLabel(kind: String): String {
+    val res = when (kind) {
+        "INSURANCE" -> R.string.reminder_insurance
+        "TAX" -> R.string.reminder_tax
+        "INSPECTION" -> R.string.reminder_inspection
+        "ROADSIDE_ASSISTANCE" -> R.string.reminder_roadside
+        "WARRANTY" -> R.string.reminder_warranty
+        "SCHEDULED_SERVICE" -> R.string.reminder_service
+        "ODOMETER_PROMPT" -> R.string.reminder_odometer
+        else -> R.string.reminder_custom
+    }
+    return stringResource(res)
 }
 
 @Composable
@@ -968,28 +1702,16 @@ private fun garageFuel(fuel: String, secondary: String?): String {
 }
 
 @Composable
-private fun VehicleFields(
-    make: String,
-    modelName: String,
-    year: String,
-    onMake: (String) -> Unit,
-    onModel: (String) -> Unit,
-    onYear: (String) -> Unit,
-) {
-    Field(stringResource(R.string.make), make, onValue = onMake)
-    Field(stringResource(R.string.model), modelName, onValue = onModel)
-    Field(stringResource(R.string.model_year), year, onValue = onYear)
-}
-
-@Composable
 private fun RefuelBody(
     fuels: List<FuelKind>?,
     id: String,
     secondId: String,
     quantity: String,
     price: String,
+    totalPaid: String,
     secondQuantity: String,
     secondPrice: String,
+    secondTotalPaid: String,
     odometer: String,
     station: String,
     note: String,
@@ -1007,8 +1729,10 @@ private fun RefuelBody(
     model: EditorViewModel,
     onQuantity: (String) -> Unit,
     onPrice: (String) -> Unit,
+    onTotalPaid: (String) -> Unit,
     onSecondQuantity: (String) -> Unit,
     onSecondPrice: (String) -> Unit,
+    onSecondTotalPaid: (String) -> Unit,
     onOdometer: (String) -> Unit,
     onStation: (String) -> Unit,
     onNote: (String) -> Unit,
@@ -1018,71 +1742,107 @@ private fun RefuelBody(
     onOdometerMissing: (Boolean) -> Unit,
     onAcks: (List<String>) -> Unit,
     onReason: (String) -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     val imperial by model.imperial.collectAsStateWithLifecycle()
     val settingsCurrency by model.currencyCode.collectAsStateWithLifecycle()
     val lastOdometer by model.lastOdometer.collectAsStateWithLifecycle()
     val currency = savedCurrency.ifBlank { settingsCurrency }
-    val total = fillTotalText(quantity, price, currency, Locale.getDefault())
-    val secondTotal = fillTotalText(secondQuantity, secondPrice, currency, Locale.getDefault())
+    val autoTotal = fillTotalText(quantity, price, currency, Locale.getDefault())
+    val secondAutoTotal = fillTotalText(secondQuantity, secondPrice, currency, Locale.getDefault())
     if (fuels == null) return
     if (fuels.isEmpty() && lockedFuel.isEmpty()) {
-        Text(stringResource(R.string.liquid_fuel_only))
+        Panel { Text(stringResource(R.string.liquid_fuel_only)) }
         return
     }
     val firstFuel = lockedFuel.takeIf { it.isNotEmpty() }?.let { runCatching { FuelKind.valueOf(it) }.getOrNull() } ?: fuels.firstOrNull()
     if (firstFuel == null) return
-    FuelGroup {
-        FillBlock(firstFuel, quantity, price, total, dateIso, imperial, onQuantity, onPrice, onDate)
-    }
     val secondFuel = if (lockedFuel.isEmpty()) fuels.getOrNull(1) else null
+
+    val submit: (List<String>, String?) -> Unit = { nextAcks, nextReason ->
+        if (odometerMetres(odometer, imperial, Locale.getDefault()) == null) {
+            onOdometerMissing(true)
+        } else {
+            onOdometerMissing(false)
+            val ackSet = nextAcks.map { ConfirmReason.valueOf(it) }.toSet()
+            val chosen = nextReason?.let { OdometerReason.valueOf(it) }
+            val effectiveFirstTotal = totalPaid.ifBlank { "" }
+            val effectiveSecondTotal = secondTotalPaid.ifBlank { "" }
+            val second = secondFuel?.let {
+                refuelInput(secondId, secondQuantity, secondPrice, effectiveSecondTotal, odometer, full, station, note, it, ackSet, chosen, secondDate, "", 0L, savedCurrency)
+            }
+            val first = refuelInput(id, quantity, price, effectiveFirstTotal, odometer, full, station, note, firstFuel, ackSet, chosen, dateIso, readingId, clockEpoch, savedCurrency)
+            model.saveRefuelVisit(first, second)
+        }
+    }
+
+    FuelGroup {
+        FillBlock(firstFuel, quantity, price, totalPaid, autoTotal, currency, dateIso, imperial, onQuantity, onPrice, onTotalPaid, onDate)
+    }
     if (secondFuel != null) {
         FuelGroup {
             Text(stringResource(R.string.refuel_second), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-            FillBlock(secondFuel, secondQuantity, secondPrice, secondTotal, secondDate, imperial, onSecondQuantity, onSecondPrice, onSecondDate)
+            FillBlock(secondFuel, secondQuantity, secondPrice, secondTotalPaid, secondAutoTotal, currency, secondDate, imperial, onSecondQuantity, onSecondPrice, onSecondTotalPaid, onSecondDate)
         }
     }
     val odometerHint = if (imperial) R.string.refuel_odometer_miles else R.string.refuel_odometer_hint
     val hint = stringResource(odometerHint) + "\n" + stringResource(R.string.refuel_last_update) + " " + lastOdometer
     FuelGroup {
         Field(stringResource(R.string.odometer), odometer, hint, KeyboardType.Number, onOdometer)
-        if (odometerMissing) Text(stringResource(R.string.refuel_odometer_required))
+        if (odometerMissing) Text(stringResource(R.string.refuel_odometer_required), color = MaterialTheme.colorScheme.error)
         Field(stringResource(R.string.station), station, onValue = onStation)
         Field(stringResource(R.string.note), note, onValue = onNote)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onFull(!full) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Checkbox(full, onFull)
-            Text(stringResource(R.string.full_tank))
+            Text(stringResource(R.string.full_tank), style = MaterialTheme.typography.bodyLarge)
         }
     }
-    TankButton(stringResource(R.string.save)) {
-        if (odometerMetres(odometer, imperial, Locale.getDefault()) == null) {
-            onOdometerMissing(true)
-            return@TankButton
-        }
-        onOdometerMissing(false)
-        val ackSet = acks.map { ConfirmReason.valueOf(it) }.toSet()
-        val chosen = reason?.let { OdometerReason.valueOf(it) }
-        val second = secondFuel?.let {
-            refuelInput(secondId, secondQuantity, secondPrice, secondTotal, odometer, full, station, note, it, ackSet, chosen, secondDate, "", 0L, savedCurrency)
-        }
-        val first = refuelInput(id, quantity, price, total, odometer, full, station, note, firstFuel, ackSet, chosen, dateIso, readingId, clockEpoch, savedCurrency)
-        model.saveRefuelVisit(first, second)
-    }
+    TankButton(stringResource(R.string.save)) { submit(acks, reason) }
     OutcomeText(result)
     if (result is FormResult.Confirm || result is FormResult.OdometerConfirm) {
-        TankButton(stringResource(R.string.confirm)) { onAcks(confirmReasons(result).map { it.name }) }
-        TankButton(stringResource(R.string.reason_correction)) { onReason(OdometerReason.CORRECTION.name) }
-        TankButton(stringResource(R.string.reason_replacement)) { onReason(OdometerReason.REPLACEMENT.name) }
+        val reasons = confirmReasons(result)
+        val hasOrder = ConfirmReason.ODOMETER_ORDER in reasons
+        if (hasOrder) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(stringResource(R.string.reason_correction), Modifier.weight(1f)) {
+                    val next = OdometerReason.CORRECTION.name
+                    onReason(next)
+                    submit(acks, next)
+                }
+                SecondaryButton(stringResource(R.string.reason_replacement), Modifier.weight(1f)) {
+                    val next = OdometerReason.REPLACEMENT.name
+                    onReason(next)
+                    submit(acks, next)
+                }
+            }
+        }
+        val nonOrderReasons = reasons.filter { it != ConfirmReason.ODOMETER_ORDER }
+        if (nonOrderReasons.isNotEmpty() || !hasOrder) {
+            SecondaryButton(stringResource(R.string.confirm)) {
+                val nextAcks = (acks + reasons.map { it.name }).distinct()
+                onAcks(nextAcks)
+                submit(nextAcks, reason)
+            }
+        }
+    }
+    if (onDelete != null) {
+        DangerButton(stringResource(R.string.delete_entry), onClick = onDelete)
     }
 }
 
 @Composable
 private fun FuelGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().border(1.5.dp, groupOutline(), RoundedCornerShape(10.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, groupOutline().copy(alpha = 0.65f)),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
 }
 
 @Composable
@@ -1090,29 +1850,43 @@ private fun FillBlock(
     fuel: FuelKind,
     quantity: String,
     price: String,
-    total: String,
+    totalPaid: String,
+    autoTotal: String,
+    currency: String,
     dateIso: String,
     imperial: Boolean,
     onQuantity: (String) -> Unit,
     onPrice: (String) -> Unit,
+    onTotalPaid: (String) -> Unit,
     onDate: (String) -> Unit,
 ) {
     val quantityHint = if (imperial && fuel != FuelKind.CNG) R.string.refuel_quantity_imperial else R.string.refuel_quantity_hint
     Text(fuelKindLabel(fuel.name), style = MaterialTheme.typography.titleLarge)
-    DateField(dateIso, onDate)
+    DateField(dateIso, onIso = onDate)
     Field(stringResource(R.string.quantity), quantity, stringResource(quantityHint), KeyboardType.Decimal, onQuantity)
-    Field(stringResource(R.string.unit_price), price, keyboard = KeyboardType.Decimal, onValue = onPrice)
-    Field(stringResource(R.string.refuel_paid), total) { }
+    Field(stringResource(R.string.unit_price), price, stringResource(R.string.refuel_price_auto), KeyboardType.Decimal, onPrice)
+    val paidHint = if (totalPaid.isBlank() && autoTotal.isNotEmpty()) {
+        "${stringResource(R.string.refuel_total_auto)}: $autoTotal $currency"
+    } else {
+        stringResource(R.string.refuel_paid_hint)
+    }
+    Field("${stringResource(R.string.refuel_paid)} ($currency)", totalPaid, paidHint, KeyboardType.Decimal, onTotalPaid)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(iso: String, onIso: (String) -> Unit) {
+private fun DateField(
+    iso: String,
+    label: String = stringResource(R.string.refuel_date),
+    onIso: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    val shown = runCatching { mediumDate(LocalDate.parse(iso).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }.getOrDefault(iso)
+    val shown = runCatching {
+        mediumDate(LocalDate.parse(iso).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+    }.getOrDefault(iso)
     DeckCard(selected = false, onClick = { open = true }) {
-        Text(stringResource(R.string.refuel_date), style = HudLabel, color = MaterialTheme.colorScheme.secondary)
-        Text(shown, style = MetricStyle)
+        Text(label, style = HudLabel, color = MaterialTheme.colorScheme.secondary)
+        Text(shown, style = MetricStyle.copy(fontSize = 22.sp))
     }
     if (open) DateDialog(iso, { onIso(it); open = false }, { open = false })
 }
@@ -1120,7 +1894,8 @@ private fun DateField(iso: String, onIso: (String) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateDialog(iso: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    val initial = LocalDate.parse(iso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val safeDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
+    val initial = safeDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(initialSelectedDateMillis = initial)
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -1131,7 +1906,34 @@ private fun DateDialog(iso: String, onConfirm: (String) -> Unit, onDismiss: () -
                 if (picked == null) onDismiss()
             }) { Text(stringResource(R.string.save)) }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
     ) { DatePicker(state) }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    body: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp)) },
+        text = body?.let { msg -> { Text(msg, style = MaterialTheme.typography.bodyMedium) } },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.vehicle_delete), style = HudLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), style = HudLabel)
+            }
+        },
+    )
 }
 
 private fun refuelInput(
@@ -1152,16 +1954,6 @@ private fun refuelInput(
     currency: String,
 ): RefuelInput {
     return RefuelInput(id, quantity, price, total, odometer, full, station, note, fuel, acks, reason, dateIso, readingId, clockEpoch, currency)
-}
-
-@Composable
-private fun TimelineCopy(line: TimelineLine) {
-    val fuel = line.fuel
-    val whenText = if (line.whenMillis > 0L) mediumDate(line.whenMillis) else ""
-    val fuelText = if (fuel != null) fuelKindLabel(fuel) else ""
-    val headline = listOf(whenText, fuelText).filter { it.isNotEmpty() }.joinToString(" · ")
-    if (headline.isNotEmpty()) Text(headline, style = MaterialTheme.typography.titleLarge)
-    Text(line.detail, style = MaterialTheme.typography.bodyLarge)
 }
 
 private fun mediumDate(epochMs: Long): String {
@@ -1187,15 +1979,15 @@ private fun BoxScope.StationOverlay(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (mapFailed) Text(stringResource(R.string.map_failed))
         if (locationOff) Text(stringResource(R.string.location_needed))
-        if (searchFailed) Text(stringResource(R.string.station_search_failed))
+        if (searchFailed) Text(stringResource(R.string.station_search_failed), color = MaterialTheme.colorScheme.error)
         if (roadstrMissing) Text(stringResource(R.string.roadstr_missing), color = MaterialTheme.colorScheme.error)
-        if (searching) Text(stringResource(R.string.catalogue_searching))
+        if (searching) Text(stringResource(R.string.catalogue_searching), color = MaterialTheme.colorScheme.secondary)
         TankButton(stringResource(R.string.search_area), onSearch)
         StationDrawer(stations, selected, onSelect)
     }
@@ -1209,7 +2001,9 @@ private fun LocatePin(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .size(48.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(fill)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
             .semantics { contentDescription = label }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1267,11 +2061,6 @@ private fun BubbleTail(pointingStart: Boolean, plate: Color, ink: Color) {
     }
 }
 
-/**
- * Roadstr's destination record is {"label","lat","lon"}. Its launcher has no
- * intent filter for that JSON, so this opens the launcher component explicitly
- * and attaches the record. The current activity does not read the extra.
- */
 private fun openInRoadstr(context: Context, latitude: Double, longitude: Double, name: String): Boolean {
     val launch = context.packageManager.getLaunchIntentForPackage(ROADSTR_PACKAGE) ?: return false
     val label = name.trim().ifEmpty { "Fuel" }.take(ROADSTR_LABEL_LIMIT)
@@ -1287,19 +2076,36 @@ private fun openInRoadstr(context: Context, latitude: Double, longitude: Double,
 }
 
 private const val ROADSTR_LABEL_LIMIT = 300
-
 private const val ROADSTR_PACKAGE = "app.roadstr"
 
 @Composable
-private fun ConsumptionRow(point: ChartPoint) {
-    val mark = if (point.hollow) " ${stringResource(R.string.low_confidence)}" else ""
-    Text("${point.label} ${point.text}$mark", style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun RateAxisLabel(unit: String) {
-    if (unit.isEmpty()) return
-    Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ConsumptionRow(point: ChartPoint, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f) else Color.Transparent
+    val border = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(point.fullDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    if (point.hollow) StatusBadge(stringResource(R.string.low_confidence), danger = true)
+                }
+                if (!point.detail.isNullOrBlank()) {
+                    Text(point.detail, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(point.text, style = MetricStyle.copy(fontSize = 20.sp), color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
 @Composable
@@ -1418,11 +2224,13 @@ private fun StationList(stations: List<PricedStation>, selected: String, onSelec
 @Composable
 private fun StationCard(priced: PricedStation, selected: Boolean, onSelect: () -> Unit) {
     DeckCard(selected, onSelect) {
-        Text(priced.station.name, style = MaterialTheme.typography.titleLarge)
-        if (priced.station.address.isNotBlank()) Text(priced.station.address, style = MaterialTheme.typography.bodyMedium)
+        Text(priced.station.name, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
+        if (priced.station.address.isNotBlank()) {
+            Text(priced.station.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         val fuels = fuelsOnCard(priced.station, priced.prices)
         if (fuels.isEmpty()) {
-            Text(stringResource(R.string.station_no_price))
+            Text(stringResource(R.string.station_no_price), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@DeckCard
         }
         fuels.forEach { fuel -> FuelPriceLine(fuel, priced.prices.firstOrNull { it.fuel == fuel }) }
@@ -1432,11 +2240,17 @@ private fun StationCard(priced: PricedStation, selected: Boolean, onSelect: () -
 @Composable
 private fun FuelPriceLine(fuel: FuelKind, price: PostedPrice?) {
     val name = fuelKindLabel(fuel.name)
-    if (price == null) {
-        Text("$name  ${stringResource(R.string.station_no_price)}")
-        return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.bodyMedium)
+        if (price == null) {
+            Text(stringResource(R.string.station_no_price), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${price.euros} EUR", style = MetricStyle.copy(fontSize = 20.sp), color = MaterialTheme.colorScheme.secondary)
+                Text(price.asOf.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
-    Text("$name  ${price.euros} EUR  ${price.asOf}")
 }
 
 @Composable
@@ -1536,7 +2350,7 @@ internal fun Field(
 
 @Composable
 internal fun TankButton(text: String, onClick: () -> Unit) {
-    HudButton(text, onClick)
+    HudButton(text, onClick = onClick)
 }
 
 @Composable
@@ -1555,7 +2369,11 @@ private fun rangeLabel(range: InsightRange): String {
 }
 
 @Composable
-private fun DirectionLine(direction: com.tankful.android.consumption.ComparisonDirection?, delta: String?) {
+private fun DirectionLine(
+    direction: com.tankful.android.consumption.ComparisonDirection?,
+    delta: String?,
+    official: String? = null,
+) {
     if (direction == null || delta == null) return
     val word = when (direction) {
         com.tankful.android.consumption.ComparisonDirection.ABOVE -> stringResource(R.string.above_official)
@@ -1567,25 +2385,40 @@ private fun DirectionLine(direction: com.tankful.android.consumption.ComparisonD
         com.tankful.android.consumption.ComparisonDirection.BELOW -> MaterialTheme.colorScheme.tertiary
         com.tankful.android.consumption.ComparisonDirection.MATCH -> MaterialTheme.colorScheme.onSurface
     }
-    val sign = if (direction == com.tankful.android.consumption.ComparisonDirection.BELOW) "−" else "+"
-    Text("$word $sign $delta", style = MetricStyle, color = ink)
-    Text(stringResource(R.string.conditions_caption), style = MaterialTheme.typography.labelMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("$delta · $word", style = MetricStyle.copy(fontSize = 20.sp), color = ink)
+        if (!official.isNullOrBlank()) {
+            Text(
+                "${stringResource(R.string.official_label)}: $official",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            stringResource(R.string.conditions_caption),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
 internal fun OutcomeText(result: FormResult) {
     when (result) {
         FormResult.Idle -> Unit
-        FormResult.Saved -> Text(stringResource(R.string.saved))
+        FormResult.Saved -> Text(stringResource(R.string.saved), color = MaterialTheme.colorScheme.tertiary)
         is FormResult.Confirm -> ConfirmLines(result.reasons)
         is FormResult.OdometerConfirm -> ConfirmLines(result.reasons)
-        is FormResult.Rejected -> Text(result.reasons.joinToString { it.name.lowercase().replace('_', ' ') })
+        is FormResult.Rejected -> Text(
+            result.reasons.joinToString { it.name.lowercase().replace('_', ' ') },
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
 @Composable
 private fun ConfirmLines(reasons: List<ConfirmReason>) {
-    for (reason in reasons) Text(confirmLabel(reason))
+    for (reason in reasons) Text(confirmLabel(reason), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -1624,7 +2457,7 @@ private fun searchVisibleArea(
 }
 
 private fun askForPosition(
-    context: android.content.Context,
+    context: Context,
     permission: androidx.activity.result.ActivityResultLauncher<Array<String>>,
     onFix: (Double, Double) -> Unit,
     onDenied: (Boolean) -> Unit,
@@ -1641,12 +2474,12 @@ private fun askForPosition(
     placeOnMap(context, onFix)
 }
 
-private fun locationAllowed(context: android.content.Context, permission: String): Boolean {
+private fun locationAllowed(context: Context, permission: String): Boolean {
     return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 }
 
 @Suppress("MissingPermission")
-private fun placeOnMap(context: android.content.Context, onFix: (Double, Double) -> Unit) {
+private fun placeOnMap(context: Context, onFix: (Double, Double) -> Unit) {
     val manager = context.getSystemService(LocationManager::class.java) ?: return
     val fine = locationAllowed(context, Manifest.permission.ACCESS_FINE_LOCATION)
     val providers = ArrayList<String>()
@@ -1669,7 +2502,7 @@ private fun providerEnabled(manager: LocationManager, provider: String): Boolean
 
 @Suppress("MissingPermission", "DEPRECATION")
 private fun requestFix(
-    context: android.content.Context,
+    context: Context,
     manager: LocationManager,
     provider: String,
     onFix: (Double, Double) -> Unit,

@@ -97,6 +97,16 @@ class CatalogStore @Inject constructor(
         database.catalog().upsertReminder(row)
     }
 
+    suspend fun toggleReminder(row: ReminderEntity, enabled: Boolean) {
+        database.catalog().upsertReminder(row.copy(enabled = enabled, revision = row.revision + 1))
+    }
+
+    suspend fun deleteReminder(row: ReminderEntity) {
+        database.catalog().upsertReminder(
+            row.copy(enabled = false, deletedAt = System.currentTimeMillis(), revision = row.revision + 1),
+        )
+    }
+
     suspend fun settings(): SettingsEntity {
         val found = database.catalog().settings(SETTINGS_ENTITY_ID)
         if (found != null) return found

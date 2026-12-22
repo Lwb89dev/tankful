@@ -10,9 +10,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -37,7 +38,7 @@ class GarageLog @Inject constructor(
             "maintenance_records",
             "interval_judgements",
         )
-        return callbackFlow {
+        val tableUpdates = callbackFlow {
             val observer = object : androidx.room.InvalidationTracker.Observer(tables) {
                 override fun onInvalidated(tables: Set<String>) {
                     trySend(Unit)
@@ -46,10 +47,17 @@ class GarageLog @Inject constructor(
             database.invalidationTracker.addObserver(observer)
             trySend(Unit)
             awaitClose { database.invalidationTracker.removeObserver(observer) }
-        }.map { load() }.flowOn(Dispatchers.IO)
+        }
+        return combine(tableUpdates, device.selectedVehicleId.distinctUntilChanged()) { _, selected ->
+            load(selected)
+        }.flowOn(Dispatchers.IO)
     }
 
-    suspend fun read(): Logbook = withContext(Dispatchers.IO) { load() }
+    suspend fun selectVehicle(id: String) {
+        device.setSelectedVehicleId(id)
+    }
+
+    suspend fun read(): Logbook = withContext(Dispatchers.IO) { load(device.peekSelected()) }
 
     suspend fun <T> edit(spec: SpecificationEntity? = null, block: (Logbook) -> T): T = gate.withLock {
         withContext(Dispatchers.IO) { commitEdit(spec, block) }
@@ -131,7 +139,7 @@ class GarageLog @Inject constructor(
         return hits
     }
 
-    private suspend fun load(): Logbook {
+    private suspend fun load(selectedOverride: String? = null): Logbook {
         val dao = database.ledger()
         val grouped = dao.entityTags().groupBy { it.entityType to it.entityId }
         fun links(type: String, id: String): List<String> {
@@ -145,7 +153,7 @@ class GarageLog @Inject constructor(
         for (row in dao.maintenance()) book.maintenance[row.id] = row.toRow(links("maintenance", row.id))
         for (row in dao.maintenanceItems()) book.maintenanceItems[row.id] = row.toRow()
         for (row in dao.judgements()) book.judgements[row.id] = row.toRow()
-        book.selectedVehicleId = device.peekSelected()
+        book.selectedVehicleId = selectedOverride ?: device.peekSelected()
         return book
     }
 
